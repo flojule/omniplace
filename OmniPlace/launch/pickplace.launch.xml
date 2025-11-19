@@ -1,0 +1,21 @@
+<launch>
+  <arg name="demo" default="true" description="If true, start the full Franka demo; if false, only start RViz and pick node" />
+
+  <include if="$(var demo)" file="$(find-pkg-share franka_fer_moveit_config)/launch/demo.launch.py">
+    <arg name="use_rviz" value="true"/>
+  </include>
+
+  <include unless="$(var demo)" file="$(find-pkg-share franka_fer_moveit_config)/launch/moveit_rviz.launch.py">
+    <arg name="use_rviz" value="true"/>
+    <arg name="robot_ip" value="panda0.robot" />
+  </include>
+   
+
+  <node pkg="moveit_wrapper"
+        exec="pick_node"
+        name="pick_node"
+        output="screen">
+    <param name="config_file" value="$(find-pkg-share moveit_wrapper)/config/sample_config.yaml"/>
+    <param name="scene_file" value="$(find-pkg-share moveit_wrapper)/config/myscene.yaml"/>
+  </node>
+</launch>
