@@ -23,8 +23,8 @@ from moveit_msgs.msg import (
     )
 from moveit_msgs.srv import GetCartesianPath, GetCartesianPath_Response
 
-from moveit_wrapper.planning_scene import PlanningScene as frPlanningScene
-from moveit_wrapper.robot_state import RobotState as frRobotState
+from OmniPlace.planning_scene import PlanningScene as frPlanningScene
+from OmniPlace.robot_state import RobotState as frRobotState
 
 import numpy as np
 

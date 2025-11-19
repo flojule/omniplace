@@ -1,7 +1,7 @@
 """Motion Plan Interface class."""
-from moveit_wrapper.MotionPlanner import MotionPlanner
-from moveit_wrapper.planning_scene import PlanningScene
-from moveit_wrapper.robot_state import RobotState
+from OmniPlace.MotionPlanner import MotionPlanner
+from OmniPlace.planning_scene import PlanningScene
+from OmniPlace.robot_state import RobotState
 
 
 class MotionPlanningInterface:

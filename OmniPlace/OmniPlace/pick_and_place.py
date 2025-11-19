@@ -6,7 +6,7 @@ from geometry_msgs.msg import Pose
 
 from moveit_msgs.srv import GetPlanningScene
 
-from moveit_wrapper.motion_planning_interface import (
+from OmniPlace.Interface import (
     MotionPlanningInterface as Interface,
 )
 
