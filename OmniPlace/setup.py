@@ -9,6 +9,13 @@ setup(
     data_files=[
         ("share/ament_index/resource_index/packages", ["resource/" + package_name]),
         ("share/" + package_name, ["package.xml"]),
+        ('share/' + package_name + '/config', [
+            'config/yolo.rviz',
+            'config/best.pt',
+        ]),
+        ('share/' + package_name + '/launch', [
+            'launch/yolo.launch.xml',
+        ]),
     ],
     install_requires=["setuptools"],
     zip_safe=True,
@@ -23,7 +30,8 @@ setup(
     },
     entry_points={
         "console_scripts": [
-            "callibration_node = OmniPlace.camera_callibration:main",
+            'yolo = OmniPlace.yolo:main',
+            'callibration_node = OmniPlace.camera_callibration:main',
         ],
     },
 )

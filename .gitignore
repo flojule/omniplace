@@ -10,6 +10,8 @@
 *.userosscache
 *.sln.docstates
 *.env
+datasets/obb_shapes/
+runs/
 
 # User-specific files (MonoDevelop/Xamarin Studio)
 *.userprefs
