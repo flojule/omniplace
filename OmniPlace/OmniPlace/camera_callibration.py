@@ -1,12 +1,12 @@
 import cv2
 import numpy as np
 import rclpy
+import tf_transformations
 from cv_bridge import CvBridge
+from geometry_msgs.msg import TransformStamped
 from rclpy.node import Node
 from sensor_msgs.msg import CameraInfo, Image
-from geometry_msgs.msg import TransformStamped
 from tf2_ros import TransformBroadcaster
-import tf_transformations
 
 
 class CameraCalibration(Node):
@@ -14,11 +14,13 @@ class CameraCalibration(Node):
         super().__init__("step2_intrinsics")
 
         self.declare_parameter("marker_id", -1)
-        self.declare_parameter("marker_length", 0.15)  # meters
+        self.declare_parameter("marker_length", 0.10)  # meters
         self.marker_id = self.get_parameter("marker_id").value
         self.marker_len = float(self.get_parameter("marker_length").value)
 
-        self.sub_img = self.create_subscription(Image, "/camera/camera/color/image_raw", self.cb_img, 10)
+        self.sub_img = self.create_subscription(
+            Image, "/camera/camera/color/image_raw", self.cb_img, 10
+        )
         self.sub_cam = self.create_subscription(
             CameraInfo, "/camera/camera/color/camera_info", self.cb_cam, 10
         )
@@ -39,7 +41,6 @@ class CameraCalibration(Node):
         )
 
         self.br = TransformBroadcaster(self)
-
 
     def cb_cam(self, msg: CameraInfo):
         self.K = np.array(msg.k, dtype=float).reshape(3, 3)
@@ -73,8 +74,10 @@ class CameraCalibration(Node):
 
         idx = 0
         pts = corners[idx].reshape(4, 2).astype(np.float32)
-        ok, rvec, tvec = cv2.solvePnP(self.obj_pts, pts, self.K, self.D, flags=cv2.SOLVEPNP_IPPE_SQUARE)
-        #rvecs, tvecs = cv2.aruco.estimatePoseSingleMarkers(corners, self.marker_len, self.intrinsic_mat, self.distortion)
+        ok, rvec, tvec = cv2.solvePnP(
+            self.obj_pts, pts, self.K, self.D, flags=cv2.SOLVEPNP_IPPE_SQUARE
+        )
+        # rvecs, tvecs = cv2.aruco.estimatePoseSingleMarkers(corners, self.marker_len, self.intrinsic_mat, self.distortion)
 
         if not ok:
             self.pub.publish(self.bridge.cv2_to_imgmsg(img, "bgr8"))
@@ -88,16 +91,22 @@ class CameraCalibration(Node):
         # Convert rvec → rotation matrix
         R, _ = cv2.Rodrigues(rvec)
 
+        self.get_logger().info(f"\nRotation matrix R =\n{R.round(3)}")
+
+        T = np.eye(4)
+        T[0:3, 0:3] = R
+        T[0:3, 3] = tvec.flatten()
+
         # Convert rotation matrix → quaternion
         quat = tf_transformations.quaternion_from_matrix(
-            np.vstack((np.hstack((R, np.array([[0],[0],[0]]))), [0,0,0,1]))
+            np.vstack((np.hstack((R, np.array([[0], [0], [0]]))), [0, 0, 0, 1]))
         )
 
         # Build TF transform
         t = TransformStamped()
         t.header.stamp = msg.header.stamp
-        t.header.frame_id = "camera_link"        # parent frame
-        t.child_frame_id  = "marker_frame"       # new frame
+        t.header.frame_id = "camera_link"
+        t.child_frame_id = "marker_frame"
 
         t.transform.translation.x = float(tvec[0])
         t.transform.translation.y = float(tvec[1])
@@ -109,10 +118,7 @@ class CameraCalibration(Node):
         t.transform.rotation.y = quat[1]
         t.transform.rotation.w = quat[3]
 
-    
         self.br.sendTransform(t)
-
-
 
 
 def main():
