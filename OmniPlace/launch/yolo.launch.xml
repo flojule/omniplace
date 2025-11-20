@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <launch>
-      <arg name="rviz_config" default="$(find-pkg-share OmniPlace)/config/yolo.rviz" description="RViz config file"/>
+    <!-- Arguments -->
+    <arg name="rviz_config" default="$(find-pkg-share OmniPlace)/config/yolo.rviz" description="RViz config file"/>
 
-      
+    <arg name="weights_file" default="$(find-pkg-share OmniPlace)/config/best.pt" description="Model weights file"/>
+
 
     <!-- start yolo -->
-    <node pkg="OmniPlace" exec="yolo" output="screen" />
+    <node pkg="OmniPlace" exec="yolo" output="screen" >
+        <param name="weights_file" value="$(var weights_file)" />
+    </node>
 
     <!-- start v4l2 webcam -->
     <node pkg="v4l2_camera" exec="v4l2_camera_node" output="screen" >
