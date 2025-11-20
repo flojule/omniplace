@@ -1,1 +1,89 @@
-"""for camera calibration"""
+import cv2
+import numpy as np
+import rclpy
+from cv_bridge import CvBridge
+from rclpy.node import Node
+from sensor_msgs.msg import CameraInfo, Image
+
+
+class CameraCalibration(Node):
+    def __init__(self):
+        super().__init__("step2_intrinsics")
+
+        self.declare_parameter("marker_id", -1)
+        self.declare_parameter("marker_length", 0.15)  # meters
+        self.marker_id = self.get_parameter("marker_id").value
+        self.marker_len = float(self.get_parameter("marker_length").value)
+
+        self.sub_img = self.create_subscription(Image, "/image_raw", self.cb_img, 10)
+        self.sub_cam = self.create_subscription(
+            CameraInfo, "/camera_info", self.cb_cam, 10
+        )
+        self.pub = self.create_publisher(Image, "/debug_image", 10)
+
+        self.dict = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
+        self.params = cv2.aruco.DetectorParameters()
+        self.detector = cv2.aruco.ArucoDetector(self.dict, self.params)
+
+        self.bridge = CvBridge()
+        self.K = None
+        self.D = None
+        self.counter = 0
+        half = self.marker_len / 2.0
+        self.obj_pts = np.array(
+            [[-half, half, 0], [half, half, 0], [half, -half, 0], [-half, -half, 0]],
+            np.float32,
+        )
+
+    def cb_cam(self, msg: CameraInfo):
+        self.K = np.array(msg.k, dtype=float).reshape(3, 3)
+        self.D = np.array(msg.d, dtype=float)
+        if self.D is None or len(self.D) == 0:
+            self.D = np.zeros((5, 1), dtype=float)
+        self.get_logger().info("intrinsics received")
+        self.destroy_subscription(self.sub_cam)
+
+    def cb_img(self, msg: Image):
+        if self.K is None:
+            return
+        img = self.bridge.imgmsg_to_cv2(msg, "bgr8")
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        corners, ids, _ = self.detector.detectMarkers(gray)
+
+        if ids is None or len(corners) == 0:
+            self.pub.publish(self.bridge.cv2_to_imgmsg(img, "bgr8"))
+            return
+
+        if ids is not None:
+            cv2.aruco.drawDetectedMarkers(img, corners)
+        self.pub.publish(self.bridge.cv2_to_imgmsg(img, "bgr8"))
+        self.counter += 1
+        if self.counter % 30 == 0:
+            self.get_logger().info(
+                f"ids={[] if ids is None else ids.flatten().tolist()}"
+            )
+
+        idx = 0
+        pts = corners[idx].reshape(4, 2).astype(np.float32)
+        ok, rvec, tvec = cv2.solvePnP(
+            self.obj_pts, pts, self.K, self.D, flags=cv2.SOLVEPNP_IPPE_SQUARE
+        )
+
+        if not ok:
+            self.pub.publish(self.bridge.cv2_to_imgmsg(img, "bgr8"))
+            return
+
+        cv2.aruco.drawDetectedMarkers(img, [corners[idx]])
+        cv2.drawFrameAxes(img, self.K, self.D, rvec, tvec, self.marker_len * 0.5)
+        self.pub.publish(self.bridge.cv2_to_imgmsg(img, "bgr8"))
+        self.get_logger().info(f"pose OK. t={tvec.flatten().round(3).tolist()}")
+
+
+def main():
+    rclpy.init()
+    rclpy.spin(CameraCalibration())
+    rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
