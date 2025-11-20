@@ -37,6 +37,7 @@ setup(
         'console_scripts': [
             'yolo = OmniPlace.yolo:main',
             'pick_node = OmniPlace.pick_and_place:main',
+            'callibration_node = OmniPlace.camera_callibration:main',
         ],
     },
 )
