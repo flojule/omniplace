@@ -11,15 +11,19 @@ from ultralytics import YOLO
 from visualization_msgs.msg import Marker, MarkerArray
 
 
-class YoloListener(Node):
+class YoloDetector(Node):
     def __init__(self):
-        super().__init__("yolo_listener")
+        super().__init__('shape_detector')
 
         self.bridge = CvBridge()
-        self.model = YOLO("yolo11n-obb.pt")
-        self.model.train(data="/home/florian-jule/datasets/data.yaml", epochs=10)
 
-        # self.model = YOLO("/home/florian-jule/datasets/runs/detect/train/weights/best.pt")  # load trained model
+
+        # self.model = YOLO('yolo11n-obb.pt')
+        # self.model.train(data='/home/florian-jule/datasets/data.yaml',
+        #                  epochs=10,
+        #                  imgsz=320)
+
+        self.model = YOLO("/home/florian-jule/datasets/runs/obb/train/weights/best.pt")  # load trained model
 
         self.sub = self.create_subscription(Image, "image", self.callback, 10)
 
@@ -39,63 +43,114 @@ class YoloListener(Node):
         contours, _ = cv2.findContours(threshold, cv2.RETR_TREE,
                                        cv2.CHAIN_APPROX_SIMPLE)
 
-        for i, box in enumerate(results[0].boxes):
-            # ---------------------------
-            # YOLO bounding box
-            # ---------------------------
-            x1, y1, x2, y2 = map(int, box.xyxy[0].tolist())
-            cls_id = int(box.cls[0])
+        if results is None or len(results) == 0:
+            self.pub_overlay.publish(self.bridge.cv2_to_imgmsg(overlay, "bgr8"))
+            self.pub_markers.publish(marker_array)
+            self.get_logger().info("No detections")
+            return
+        
+        boxes = results[0].obb
+
+        if boxes is None or len(boxes) == 0:
+            self.pub_overlay.publish(self.bridge.cv2_to_imgmsg(overlay, "bgr8"))
+            self.pub_markers.publish(marker_array)
+            self.get_logger().info("No detections")
+            return
+        
+        h, w = img.shape[:2]
+        
+        for i, box in enumerate(boxes):
             conf = float(box.conf[0])
+
+            if conf < 0.85:
+                continue
+
+            # For OBB, xyxy is still provided for enclosing axis-aligned box
+            xyxy = box.xyxy[0].tolist()
+            x1, y1, x2, y2 = map(int, xyxy)
+
+            self.get_logger().info(f"Box {i}: ({x1},{y1})-({x2},{y2})")
+
+            # # clamp to image bounds just in case
+            # x1 = max(0, min(w - 1, x1))
+            # x2 = max(0, min(w - 1, x2))
+            # y1 = max(0, min(h - 1, y1))
+            # y2 = max(0, min(h - 1, y2))
+
+            # if x2 <= x1 or y2 <= y1:
+            #     self.get_logger().warn(f"Skipping invalid box {i}")
+            #     continue
+
+            cls_id = int(box.cls[0])
             class_name = self.model.names[cls_id]
 
-            # ---------------------------
-            # Center in pixel coordinates
-            # ---------------------------
             cx = (x1 + x2) / 2
             cy = (y1 + y2) / 2
             cx_i, cy_i = int(cx), int(cy)
 
-            # ---------------------------
-            # ORIENTATION (θ) via PCA
-            # ---------------------------
-            theta_deg = 0.0
-            crop = img[y1:y2, x1:x2]
-
-            if crop.size > 0:
-                gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
-                _, thresh = cv2.threshold(
-                    gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU
-                )
-
-                contours, _ = cv2.findContours(
-                    thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
-                )
-
-                if len(contours) > 0:
-                    cnt = max(contours, key=cv2.contourArea)
-                    pts = cnt.reshape(-1, 2).astype(np.float32)
-
-                    if pts.shape[0] > 5:
-                        mean, eigenvectors = cv2.PCACompute(pts, mean=None)
-                        angle_rad = math.atan2(eigenvectors[0, 1], eigenvectors[0, 0])
-                        theta_deg = math.degrees(angle_rad)
-
-
-            # ---------------------------
-            # DRAW on overlay image
-            # ---------------------------
-            label = f"{class_name} ({cx_i},{cy_i}) θ={theta_deg:.1f}°"
+            # Simple overlay drawing
+            label = f"{class_name} {conf:.2f}"
             cv2.rectangle(overlay, (x1, y1), (x2, y2), (0, 255, 0), 2)
             cv2.circle(overlay, (cx_i, cy_i), 4, (0, 0, 255), -1)
             cv2.putText(
                 overlay,
                 label,
-                (x1, y1 - 10),
+                (x1, max(0, y1 - 10)),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 0.6,
                 (0, 255, 0),
                 2,
             )
+
+           
+
+            # x1, y1, x2, y2 = map(int, box.xyxy[0].tolist())
+
+            # cls_id = int(box.cls[0])
+            # conf = float(box.conf[0])
+            # class_name = self.model.names[cls_id]
+            # cx = (x1 + x2) / 2
+            # cy = (y1 + y2) / 2
+            # cx_i, cy_i = int(cx), int(cy)
+
+            # theta_deg = 0.0
+            # crop = img[y1:y2, x1:x2]
+
+            # if crop.size > 0:
+            #     gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+            #     _, thresh = cv2.threshold(
+            #         gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU
+            #     )
+
+            #     contours, _ = cv2.findContours(
+            #         thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
+            #     )
+
+            #     if len(contours) > 0:
+            #         cnt = max(contours, key=cv2.contourArea)
+            #         pts = cnt.reshape(-1, 2).astype(np.float32)
+
+            #         if pts.shape[0] > 5:
+            #             mean, eigenvectors = cv2.PCACompute(pts, mean=None)
+            #             angle_rad = math.atan2(eigenvectors[0, 1], eigenvectors[0, 0])
+            #             theta_deg = math.degrees(angle_rad)
+
+
+            # # ---------------------------
+            # # DRAW on overlay image
+            # # ---------------------------
+            # label = f"{class_name} ({cx_i},{cy_i}) θ={theta_deg:.1f}°"
+            # cv2.rectangle(overlay, (x1, y1), (x2, y2), (0, 255, 0), 2)
+            # cv2.circle(overlay, (cx_i, cy_i), 4, (0, 0, 255), -1)
+            # cv2.putText(
+            #     overlay,
+            #     label,
+            #     (x1, y1 - 10),
+            #     cv2.FONT_HERSHEY_SIMPLEX,
+            #     0.6,
+            #     (0, 255, 0),
+            #     2,
+            # )
 
             # ---------------------------
             # RVIZ Markers
@@ -142,7 +197,8 @@ class YoloListener(Node):
             text.color.b = 1.0
             text.color.a = 1.0
 
-            text.text = f"{class_name}: ({cx_i},{cy_i}), θ={theta_deg:.1f}°"
+            # text.text = f"{class_name}: ({cx_i},{cy_i}), θ={theta_deg:.1f}°"
+            text.text = f"{class_name}: ({cx_i},{cy_i})"
 
             marker_array.markers.append(text)
 
@@ -153,7 +209,7 @@ class YoloListener(Node):
 
 def main():
     rclpy.init()
-    node = YoloListener()
+    node = YoloDetector()
     rclpy.spin(node)
     node.destroy_node()
     rclpy.shutdown()
