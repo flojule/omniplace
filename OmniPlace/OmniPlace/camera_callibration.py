@@ -88,6 +88,9 @@ class CameraCalibration(Node):
         self.pub.publish(self.bridge.cv2_to_imgmsg(img, "bgr8"))
         self.get_logger().info(f"pose OK. t={tvec.flatten().round(3).tolist()}")
 
+        cv2.imshow("Image Display Window", img)
+        cv2.waitKey(1)
+
         # Convert rvec → rotation matrix
         R, _ = cv2.Rodrigues(rvec)
 
