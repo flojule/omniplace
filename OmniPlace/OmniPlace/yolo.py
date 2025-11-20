@@ -10,7 +10,6 @@ from std_msgs.msg import Header
 from ultralytics import YOLO
 from visualization_msgs.msg import Marker, MarkerArray
 
-
 class YoloDetector(Node):
     def __init__(self):
         super().__init__('shape_detector')
@@ -23,7 +22,7 @@ class YoloDetector(Node):
         self.declare_parameter('weights_file', '')
         self.weights_file = (self.get_parameter('weights_file')
                            .get_parameter_value().string_value)
-
+        self.detected_objects = {}
         if self.training:
             self.get_logger().info('Training model...')
             self.model = YOLO('yolo11n-obb.pt')
@@ -73,7 +72,8 @@ class YoloDetector(Node):
             self.get_logger().info(f"OBB raw data: {obb}")
             theta_deg = math.degrees(theta_rad)
 
-            # obb_id = int(obb.id)
+            obb_id = int(obb.id)
+            self.detected_objects[obb_id] = [xc, yc, w, h, theta_rad]
 
             self.get_logger().info(f"Bounding Box {i}: center= ({xc},{yc}), w={w}, h={h}, angle={theta_deg:.1f}°")
             cls_id = int(obb.cls[0])
