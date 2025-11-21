@@ -38,8 +38,6 @@ setup(
             'yolo = OmniPlace.yolo:main',
             'pick_node = OmniPlace.pick_and_place:main',
             'callibration_node = OmniPlace.camera_callibration:main',
-            'pick_node = OmniPlace.pick_and_place:main',
-            'callibration_node = OmniPlace.camera_callibration:main',
         ],
     },
 )
