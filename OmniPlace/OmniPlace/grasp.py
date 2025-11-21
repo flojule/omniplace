@@ -1,27 +1,17 @@
 """Integration Script"""
-
+import rclpy
 from rclpy.node import Node
 from OmniPlace.Yolo_s import YoloDetector, YOLO_STATE
-from enum import Enum, auto
 from OmniPlace.planning_scene import PlanningScene
 from OmniPlace.Interface import MotionPlanningInterface
-from geometry_msgs.msg import Pose
 import numpy as np
-
-class TASK_STATE(Enum):
-    IDLE = auto()
-    SCAN = auto()
-    WAIT_FOR_USER = auto()
-    EXECUTE = auto()
-    RESCAN = auto()
-    DONE = auto()
-
+from copy import deepcopy
+from std_srvs.srv import Trigger
+from omni_place_interfaces.srv import PickObject
 class GraspObject(Node):
 
     def __init__(self):
         super().__init__('yolo_detector')
-        self.create_timer(1/00, self.timer_callback)
-        self.task_state = TASK_STATE.IDLE
         self.objects = []
         self.targets = []
 
@@ -31,38 +21,80 @@ class GraspObject(Node):
 
         self.planning_scene = PlanningScene(self)
 
-    async def timer_callback(self):
+        self.init_scan_srv = self.create_service(Trigger, 'init_scan', self.init_scan_cb)
+        self.pick_srv = self.create_service(PickObject, 'pick', self.pick_cb)
+    
+    def init_scan_cb(self, request, response):
+        self.get_logger().info("Starting scan...")
         
-        if self.task_state == TASK_STATE.IDLE:
-            self.get_logger().info('waiting for user input')
-        
-        if self.task_state == TASK_STATE.SCAN:
-            self.yolo.start_scan()
-        
-        if self.yolo.yolo_state == YOLO_STATE.SCAN_COMPLETE:
-            self.task_state = TASK_STATE.EXECUTE
-        
-        # now we have to do one pick and place
-        if self.task_state == TASK_STATE.EXECUTE:
-            self.get_logger().info('executing pick and place for object')
-            self.update_objects()
-            self.populate_planning_scene()
-            id = 0  # service call will set this id or pull from top of the list
-            obj = self.objects[id]
-            target = self.find_target(obj)
-            await self.execute_task(obj, target)
-            
+        # Clear lists
+        self.objects = []
+        self.targets = []
+        self.yolo.clear_buffer()
+
+        # Run YOLO scan
+        self.yolo.start_scan()
+        while self.yolo.yolo_state != YOLO_STATE.SCAN_COMPLETE:
+            rclpy.spin_once(self, timeout_sec=0.01)
+        # Process detections
+        update = self.update_objects()
+        if not update:
+            response.success = True
+            response.message = 'Object detection failed, run init_scan again'
+            return response
+
+        self.populate_planning_scene()
+
+        # Print detected object list
+        for obj in self.objects:
+            name = f"{obj['yolo_id']}_{obj['act_id']}"
+            self.get_logger().info(f"Detected: {name} at {obj['pose'].pose.position}")
+
+        response.success = True
+        response.message = 'Object detection complete.'
+        return response
+    
+    async def pick_cb(self, request, response):
+        desired_name = request.object_name
+        self.get_logger().info(f"Requested pick: {desired_name}")
+
+        # Fresh scan before every pick
+        self.init_scan_cb(Trigger.Request(), Trigger.Response())
+
+        # Lookup object in list of objects
+        matched = None
+        for obj in self.objects:
+            name = f"{obj['yolo_id']}_{obj['act_id']}"
+            if name == desired_name:
+                matched = obj
+                break
+
+        if matched is None:
+            response.success = False
+            response.message = f"Object {desired_name} not found."
+            return response
+
+        # Find target corresponding to object
+        target = self.find_target(matched)
+
+        # Execute pick and place
+        success = await self.execute_task(matched, target)
+
+        response.success = success
+        response.message = f"Pick of {desired_name} complete."
+        return response
+    
     def update_objects(self):
         
         scan_items = []
+        self.objects = []
+        self.targets = []
         # get all items from scan into a single list
         for scan_frame in self.yolo.buffer:
             scan_items.extend(scan_frame)
         
         if scan_items == []:
-            self.yolo.clear_buffer()
-            self.task_state = TASK_STATE.SCAN
-            return
+            return False
         
         # sort items into groups based on similarity
         scan_groups = []
@@ -70,7 +102,7 @@ class GraspObject(Node):
         for item in scan_items:
             found_group = False
             for group in scan_groups:
-                if self.in_group(item,group[0]):
+                if self.in_group(item, group[0]):
                     group.append(item)
                     found_group = True
         
@@ -91,6 +123,8 @@ class GraspObject(Node):
         self.match_targets()
         # clear buffer for next scan
         self.yolo.clear_buffer()
+
+        return True
         
     def populate_planning_scene(self):
         for obj in self.objects:
@@ -112,7 +146,7 @@ class GraspObject(Node):
         """
         # Track counters for each shape
         counters = {}  # { 'circle': 0, 'square': 0, ... }
-
+        
         for obj in self.objects:
             shape = obj['yolo_id']
 
@@ -148,8 +182,14 @@ class GraspObject(Node):
     
     def average_group(self, group):
         # median position
-        poses = np.array([i['pose'] for i in group])
-        positions = np.array([[i.pose.position.x, i.pose.position.y, i.pose.position.z] for i in poses])
+        positions = np.array([
+            [
+                i['pose'].pose.position.x,
+                i['pose'].pose.position.y,
+                i['pose'].pose.position.z
+            ]
+            for i in group
+        ])
         median_pos = np.median(positions, axis=0)
 
         # median size
@@ -161,10 +201,9 @@ class GraspObject(Node):
         median_height = float(np.median(heights))
 
         # Start with first item as base
-        med = group[0].copy()
+        med = deepcopy(group[0])
 
         # Update pose
-        med['pose'] = group[0]['pose']  # copy PoseStamped
         med['pose'].pose.position.x = float(median_pos[0])
         med['pose'].pose.position.y = float(median_pos[1])
         med['pose'].pose.position.z = float(median_pos[2])
@@ -179,20 +218,18 @@ class GraspObject(Node):
         return med
     
     def match_targets(self):
-
         for target in self.targets:
-            # compute cost between this target and all objects of same type
-            costs = [self.cost_fun(obj, target)
-                     for obj in self.objects
-                     if (obj['yolo_id'] == target['yolo_id'] and
-                         self.cost_fun(obj, target) <= 0.1)]
-            
-            if costs is None:
+            candidates = [obj for obj in self.objects
+                          if obj['yolo_id'] == target['yolo_id']]
+
+            if len(candidates) == 0:
                 target['act_id'] = -1
                 continue
-            # match id based on the lowest cost
-            obj = self.objects[np.argmin(costs)]
-            target['act_id'] = obj['act_id']
+
+            costs = [self.cost_fun(obj, target) for obj in candidates]
+            best_obj = candidates[int(np.argmin(costs))]
+            target['act_id'] = best_obj['act_id']
+
 
     def cost_fun(self, obj, target):
         return np.linalg.norm(np.array(obj['size']) -
@@ -201,7 +238,7 @@ class GraspObject(Node):
     def find_target(self, obj):
         for tgt in self.targets:
             if (obj['act_id'] == tgt['act_id']
-                and obj['yolo_id'] == tgt['act_id']):
+                and obj['yolo_id'] == tgt['yolo_id']):
                 return tgt
 
     async def execute_task(self, obj, target):

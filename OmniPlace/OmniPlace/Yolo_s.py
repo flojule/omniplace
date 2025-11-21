@@ -113,8 +113,6 @@ class YoloDetector(Node):
             cls_id = int(obb.cls[0])
             class_name = self.model.names[cls_id]
 
-            # logic to handle adding stuff to planning scene
-
             # get camera data
             fx = self.camera_info.k[0]
             fy = self.camera_info.k[4]
@@ -124,6 +122,9 @@ class YoloDetector(Node):
             # get object pose in camera frame
             aPose = actual_pose(xc, yc, theta_rad, obj_depth_m,
                                 obj_height_m, cx, cy, fx, fy, 'camera_tf')
+
+            #TODO: intergate with camera calibration to convert camera coords to world coords
+
             # convert width and height to meters from pixels
             rw = w * obj_depth_m/fx
             rh = h * obj_depth_m/fy
@@ -136,11 +137,8 @@ class YoloDetector(Node):
                 'pose': aPose,
                 'act_id': None
             }
-            # determine whether item is object or target
-            if self.has_depth(self.depth_frame, xc, yc, w, h):
-                detection.append(item)
-            else:
-                detection.append(item)
+           
+            detection.append(item)
             
         # Publish results
         self.pub_overlay.publish(self.bridge.cv2_to_imgmsg(overlay, "bgr8"))
@@ -210,5 +208,7 @@ class YoloDetector(Node):
         self.buffer = []
     
     def start_scan(self):
-        self.yolo_state = YOLO_STATE.IDLE
+        self.num_frames = 0
+        self.clear_buffer()
+        self.yolo_state = YOLO_STATE.SCAN
 

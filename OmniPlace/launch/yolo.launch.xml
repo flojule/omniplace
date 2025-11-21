@@ -33,15 +33,6 @@
         <arg name="rgb_height" value="480"/>
         <arg name="rgb_fps"    value="30"/>
     </include>
-    <!-- start v4l2 webcam -->
-    <node pkg="v4l2_camera" exec="v4l2_camera_node" >
-        <param name="video_device" value="/dev/video$(var cam_channel)" />
-        <param name="image_width" value="640" />
-        <param name="image_height" value="480" />
-        <!-- <param name="pixel_format" value="yuyv" /> -->
-        <param name="framerate" value="10.0" />
-        <remap from="image_raw" to="image" />
-    </node>
 
 
 
