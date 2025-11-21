@@ -10,16 +10,23 @@
     <node pkg="OmniPlace" exec="yolo" output="screen" >
         <param name="weights_file" value="$(var weights_file)" />
     </node>
+    
+    <!--start real sense camera node-->
+    <include file="$(find-pkg-share realsense2_camera)/launch/rs_launch.py">
+        <arg name="accelerate_gpu_with_glsl" value="true"/>
+        <arg name="align_depth.enable" value="true"/>
+        <arg name="depth_width"  value="640"/>
+        <arg name="depth_height" value="480"/>
+        <arg name="depth_fps"    value="30"/>
 
-    <!-- start v4l2 webcam -->
-    <node pkg="v4l2_camera" exec="v4l2_camera_node" output="screen" >
-        <param name="video_device" value="/dev/video0" />
-        <param name="image_width" value="640" />
-        <param name="image_height" value="480" />
-        <!-- <param name="pixel_format" value="yuyv" /> -->
-        <param name="framerate" value="10.0" />
-        <remap from="image_raw" to="image" />
-    </node>
+        <arg name="infra_width"  value="640"/>
+        <arg name="infra_height" value="480"/>
+        <arg name="infra_fps"    value="30"/>
+
+        <arg name="rgb_width"  value="640"/>
+        <arg name="rgb_height" value="480"/>
+        <arg name="rgb_fps"    value="30"/>
+    </include>
 
     <!-- launch rviz -->
     <node pkg="rviz2" exec="rviz2" args="-d $(var rviz_config)" />
