@@ -13,9 +13,13 @@ setup(
         ('share/' + package_name + '/config', [
             'config/yolo.rviz',
             'config/best.pt',
+            'config/robot_config.yaml',
+            'config/table_scene.yaml',
+            'config/dummy_scene.yaml',
         ]),
         ('share/' + package_name + '/launch', [
             'launch/yolo.launch.xml',
+            'launch/pickplace.launch.xml'
         ]),
     ],
     install_requires=['setuptools'],
@@ -32,6 +36,9 @@ setup(
     entry_points={
         'console_scripts': [
             'yolo = OmniPlace.yolo:main',
+            'pick_node = OmniPlace.pick_and_place:main',
+            'callibration_node = OmniPlace.camera_callibration:main',
+            'pick_node = OmniPlace.pick_and_place:main',
             'callibration_node = OmniPlace.camera_callibration:main',
         ],
     },
