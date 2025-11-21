@@ -2,13 +2,16 @@
 
 from geometry_msgs.msg import Pose
 
-from moveit_msgs.msg import AttachedCollisionObject, CollisionObject
+from moveit_msgs.msg import (
+    PlanningScene as PS_msg, AttachedCollisionObject, CollisionObject, ObjectColor)
 
 from rclpy.node import Node
 
 from shape_msgs.msg import SolidPrimitive
 
 import yaml
+
+from visualization_msgs.msg import MarkerArray
 
 
 class PlanningScene:
@@ -25,7 +28,10 @@ class PlanningScene:
         """
         self.node = node
         self.objects = {}
+        self.targets = {}
         self.attached_objects = {}
+
+        self.constants = {}  # invariant objects
 
         # publishers
         self.objects_publisher = self.node.create_publisher(
@@ -34,8 +40,16 @@ class PlanningScene:
         self.attached_objects_publisher = self.node.create_publisher(
             AttachedCollisionObject,
             'attached_collision_object', 10)
+        self.scene_publisher = self.node.create_publisher(
+            PS_msg,
+            'planning_scene', 10)
 
-    def add_box(self, name: str, pose: Pose, dimensions: list[float]):
+        # subscribe to yolo detections to add/remove objects
+        self.get_objects = self.node.create_subscription(
+            MarkerArray, 'yolo/markers', self.objects_callback, 10)
+
+    def add_box(self, name: str, pose: Pose, dimensions: list[float],
+                is_constant: bool = False):
         """
         Add a box to the planning scene.
 
@@ -46,6 +60,9 @@ class PlanningScene:
         dimensions (list of float): Dimensions of the box [x, y, z].
 
         """
+        ps = PS_msg()
+        ps.is_diff = True
+
         box = SolidPrimitive()
         box.type = SolidPrimitive.BOX
         box.dimensions = dimensions
@@ -56,9 +73,42 @@ class PlanningScene:
         new_co.primitives.append(box)
         new_co.primitive_poses.append(pose)
         new_co.operation = CollisionObject.ADD
-        self.objects_publisher.publish(new_co)
+        # self.objects_publisher.publish(new_co)
 
-        self.objects[name] = new_co  # update dict
+        # add color
+        color = ObjectColor()
+        color.id = name
+        if 'target' in name:
+            color.color.r = 1.0
+            color.color.g = 0.0
+            color.color.b = 1.0
+            color.color.a = 0.8
+        elif 'object' in name:
+            color.color.r = 0.0
+            color.color.g = 0.0
+            color.color.b = 1.0
+            color.color.a = 0.8
+        elif is_constant:
+            color.color.r = 0.0
+            color.color.g = 1.0
+            color.color.b = 0.0
+            color.color.a = 0.8
+        else:
+            color.color.r = 1.0
+            color.color.g = 1.0
+            color.color.b = 0.0
+            color.color.a = 0.8
+
+        ps.object_colors.append(color)
+        ps.world.collision_objects.append(new_co)
+        self.scene_publisher.publish(ps)
+
+        if is_constant:
+            self.constants[name] = new_co
+        elif 'target' in name:
+            self.targets[name] = new_co
+        else:
+            self.objects[name] = new_co
         self.node.get_logger().info(f'Added {name} to planning scene.')
 
     def remove_box(self, name: str):
@@ -70,12 +120,19 @@ class PlanningScene:
         name (str): Name of the box.
 
         """
+        ps = PS_msg()
+        ps.is_diff = True
+
         remove_co = CollisionObject()
         remove_co.id = name
         remove_co.operation = CollisionObject.REMOVE
-        self.objects_publisher.publish(remove_co)
+        ps.world.collision_objects.append(remove_co)
+        self.scene_publisher.publish(ps)
 
-        del self.objects[name]  # update dict
+        if name in self.targets:
+            del self.targets[name]
+        else:
+            del self.objects[name]  # update dict
         self.node.get_logger().info(f'Removed {name} from planning scene.')
 
     def attach_object(self, name: str):
@@ -87,6 +144,9 @@ class PlanningScene:
         name (str): Name of the object.
 
         """
+        ps = PS_msg()
+        ps.is_diff = True
+
         box_object = self.objects[name]
 
         # add to AttachedCollisionObject
@@ -104,8 +164,9 @@ class PlanningScene:
         removed_object.operation = CollisionObject.REMOVE
 
         # publish
-        self.attached_objects_publisher.publish(attached_object)
-        self.objects_publisher.publish(removed_object)
+        ps.robot_state.attached_collision_objects.append(attached_object)
+        ps.world.collision_objects.append(removed_object)
+        self.scene_publisher.publish(ps)
 
         # update dicts
         self.attached_objects[name] = attached_object
@@ -121,6 +182,9 @@ class PlanningScene:
         name (str): Name of the object.
 
         """
+        ps = PS_msg()
+        ps.is_diff = True
+
         attached_object = self.attached_objects[name]
 
         # add to CollisionObject
@@ -133,8 +197,9 @@ class PlanningScene:
         removed_object.object.operation = CollisionObject.REMOVE
 
         # publish
-        self.objects_publisher.publish(box_object)
-        self.attached_objects_publisher.publish(removed_object)
+        ps.world.collision_objects.append(box_object)
+        ps.robot_state.attached_collision_objects.append(removed_object)
+        self.scene_publisher.publish(ps)
 
         # update dicts
         self.objects[name] = box_object
@@ -165,4 +230,53 @@ class PlanningScene:
                 pose.orientation.w = pose_['orientation']['w']
                 dim_ = box['dimensions']
                 dimensions = [dim_['x'], dim_['y'], dim_['z']]
+                self.add_box(name, pose, dimensions, is_constant=True)
+
+    def objects_callback(self, msg: MarkerArray):
+        """
+        Callback for YOLO detected objects.
+
+        Args:
+        ----
+        msg (MarkerArray): Detected objects as MarkerArray.
+
+        """
+        detected_ids = set()
+        for marker in msg.markers:
+            if marker.ns == 'objects':
+                name = f'object_{marker.id}'
+            elif marker.ns == 'targets':
+                name = f'target_{marker.id}_{marker}'
+            else:
+                continue  # unknown namespace
+            detected_ids.add(name)
+            if name not in self.objects or name not in self.targets:
+                pose = Pose()
+                pose.position.x = marker.pose.position.x
+                pose.position.y = marker.pose.position.y
+                pose.position.z = marker.pose.position.z
+                pose.orientation = marker.pose.orientation
+                dimensions = [marker.scale.x,
+                                marker.scale.y,
+                                marker.scale.z]
                 self.add_box(name, pose, dimensions)
+
+
+        # remove objects no longer detected
+        existing_ids = set(self.objects.keys())
+        for name in existing_ids - detected_ids:
+            self.remove_box(name)
+        existing_ids = set(self.targets.keys())
+        for name in existing_ids - detected_ids:
+            self.remove_box(name)
+
+    def publish_scene(self):
+        """Publish the current planning scene."""
+        for const in self.constants.values():
+            self.objects_publisher.publish(const)
+        for obj in self.objects.values():
+            self.objects_publisher.publish(obj)
+        for target in self.targets.values():
+            self.objects_publisher.publish(target)
+        for attached_obj in self.attached_objects.values():
+            self.attached_objects_publisher.publish(attached_obj)

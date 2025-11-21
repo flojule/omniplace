@@ -1,19 +1,25 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <launch>
     <!-- Arguments -->
-    <arg name="rviz_config" default="$(find-pkg-share OmniPlace)/config/yolo.rviz" description="RViz config file"/>
-
+    <!-- <arg name="rviz_config" default="$(find-pkg-share OmniPlace)/config/yolo.rviz" description="RViz config file"/> -->
     <arg name="weights_file" default="$(find-pkg-share OmniPlace)/config/best.pt" description="Model weights file"/>
+    <arg name="cam_channel" default="0" description="Camera channel"/>
+    <arg name="demo" default="true" description="If true, start the full Franka demo; if false, only start RViz and pick node" />
 
+    <!-- launch rviz -->
+    <!-- <node pkg="rviz2" exec="rviz2" args="-d $(var rviz_config)" /> -->
+
+    <include file="$(find-pkg-share OmniPlace)/launch/pickplace.launch.xml">
+    </include>
 
     <!-- start yolo -->
-    <node pkg="OmniPlace" exec="yolo" output="screen" >
+    <node pkg="OmniPlace" exec="yolo" >
         <param name="weights_file" value="$(var weights_file)" />
     </node>
 
     <!-- start v4l2 webcam -->
-    <node pkg="v4l2_camera" exec="v4l2_camera_node" output="screen" >
-        <param name="video_device" value="/dev/video0" />
+    <node pkg="v4l2_camera" exec="v4l2_camera_node" >
+        <param name="video_device" value="/dev/video$(var cam_channel)" />
         <param name="image_width" value="640" />
         <param name="image_height" value="480" />
         <!-- <param name="pixel_format" value="yuyv" /> -->
@@ -21,7 +27,6 @@
         <remap from="image_raw" to="image" />
     </node>
 
-    <!-- launch rviz -->
-    <node pkg="rviz2" exec="rviz2" args="-d $(var rviz_config)" />
+
 
 </launch>

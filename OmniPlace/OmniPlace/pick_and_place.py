@@ -53,6 +53,12 @@ class PickNode(Node):
         self.get_logger().info('Loading planning scene from YAML...')
         self.interface.scene.load_planning_scene(self.scene_path)
 
+        # timer callback to update planning scene
+        self.create_timer(2.0, self.timer_callback)
+
+    def timer_callback(self):
+        self.interface.scene.publish_scene()
+
     def make_pose(self, x, y, z, qx, qy, qz, qw):
         """Create a Pose message."""
         pose = Pose()

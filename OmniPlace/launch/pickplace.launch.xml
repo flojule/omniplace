@@ -11,11 +11,11 @@
   </include>
    
 
-  <node pkg="moveit_wrapper"
+  <node pkg="OmniPlace"
         exec="pick_node"
         name="pick_node"
         output="screen">
-    <param name="config_file" value="$(find-pkg-share moveit_wrapper)/config/sample_config.yaml"/>
-    <param name="scene_file" value="$(find-pkg-share moveit_wrapper)/config/myscene.yaml"/>
+    <param name="config_file" value="$(find-pkg-share OmniPlace)/config/robot_config.yaml"/>
+    <param name="scene_file" value="$(find-pkg-share OmniPlace)/config/table_scene.yaml"/>
   </node>
 </launch>

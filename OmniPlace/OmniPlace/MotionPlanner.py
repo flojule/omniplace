@@ -80,14 +80,19 @@ class MotionPlanner():
         self.node = node
         self.fr_robot_state = fr_robot_state
         self.fr_planning_scene = fr_planning_scene
-        self.plan_client = ActionClient(self.node, MoveGroup, '/move_action',
-                                        callback_group=MutuallyExclusiveCallbackGroup())
-        self.cart_client = self.node.create_client(GetCartesianPath,
-                                                   '/compute_cartesian_path',
-                                                   callback_group=MutuallyExclusiveCallbackGroup())
-        self.execute_client = ActionClient(self.node, ExecuteTrajectory,
-                                           '/execute_trajectory',
-                                           callback_group=MutuallyExclusiveCallbackGroup())
+        self.plan_client = ActionClient(
+            self.node,
+            MoveGroup,
+            '/move_action',
+            callback_group=MutuallyExclusiveCallbackGroup())
+        self.cart_client = self.node.create_client(
+            GetCartesianPath,
+            '/compute_cartesian_path',
+            callback_group=MutuallyExclusiveCallbackGroup())
+        self.execute_client = ActionClient(
+            self.node, ExecuteTrajectory,
+            '/execute_trajectory',
+            callback_group=MutuallyExclusiveCallbackGroup())
         if not self.plan_client.wait_for_server(timeout_sec=10):
             raise RuntimeError('move_action action server not ready')
         if not self.cart_client.wait_for_service(timeout_sec=10):
@@ -127,15 +132,17 @@ class MotionPlanner():
         start_pose_stamped.header.frame_id = 'base'
 
         # Compute IK
-        ik_result = await self.fr_robot_state.compute_ik(start_pose_stamped,
-                                                         ik_link_name='fer_hand_tcp',
-                                                         group_name='fer_manipulator',
-                                                         joint_state=None)
+        ik_result = await self.fr_robot_state.compute_ik(
+            start_pose_stamped,
+            ik_link_name='fer_hand_tcp',
+            group_name='fer_manipulator',
+            joint_state=None)
 
         # Fallback if IK fails
         if ik_result is None or ik_result.error_code.val != 1:
-            self.node.get_logger().info(f'ik failed to find solution from \
-                                        start pose: {start_pose}')
+            self.node.get_logger().info(
+                f'ik failed to find solution from \
+                    start pose: {start_pose}')
             return None
 
         # Return RobotState constructed from IK solution

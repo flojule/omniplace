@@ -1,0 +1,18 @@
+# yaml file, list of boxes with name, pose, dimensions
+boxes:
+  - name: table
+    pose:
+      position:
+        x: 0.0
+        y: 0.0
+        z: -0.052
+      orientation:  
+        x: 0.0
+        y: 0.0
+        z: 0.0
+        w: 1.0
+    dimensions:
+      x: 1.0
+      y: 0.6
+      z: 0.1
+  
