@@ -5,10 +5,13 @@ import numpy as np
 import rclpy
 from cv_bridge import CvBridge
 from rclpy.node import Node
-from sensor_msgs.msg import Image
+from sensor_msgs.msg import Image, CameraInfo
 from std_msgs.msg import Header
 from ultralytics import YOLO
 from visualization_msgs.msg import Marker, MarkerArray
+from OmniPlace.planning_scene import PlanningScene
+
+from OmniPlace.actual_pose import actual_pose
 
 def get_depth(depth_matrix, x, y, w, h):
     """
@@ -62,48 +65,67 @@ def get_depth(depth_matrix, x, y, w, h):
     obj_height = table_depth - obj_depth
     return obj_depth/1000.0, obj_height/1000.0
 
+
 def has_depth(depth_matrix, x, y, w, h):
     _, height = get_depth(depth_matrix, x, y, w, h)
-    if height >= 0.05:
+    if height >= 0.02:
         return True
     return False
 
+def pose_distance(pose1, pose2):
+    diff = (np.array([pose1.position.x, pose1.position.y, pose1.position.z]) -
+            np.array([pose2.position.x, pose2.position.y, pose2.position.z]))
+    return np.linalg.norm(diff)
 
-class YoloDetector(Node):
+class YoloDetector():
 
-    def __init__(self):
-        super().__init__('shape_detector')
-
+    def __init__(self, node: Node):
         self.bridge = CvBridge()
+        self.node = node
+        self.node.declare_parameter('training', False)
+        self.training = self.node.get_parameter('training').value
 
-        self.declare_parameter('training', False)
-        self.training = self.get_parameter('training').value
-
-        self.declare_parameter('weights_file', '')
-        self.weights_file = (self.get_parameter('weights_file')
+        self.node.declare_parameter('weights_file', '')
+        self.weights_file = (self.node.get_parameter('weights_file')
                            .get_parameter_value().string_value)
         if self.training:
-            self.get_logger().info('Training model...')
+            self.node.get_logger().info('Training model...')
             self.model = YOLO('yolo11n-obb.pt')
             self.model.train(data='/home/florian-jule/datasets/data.yaml',
                              epochs=10,
                              imgsz=320)
-            self.get_logger().info('Training completed.')
+            self.node.get_logger().info('Training completed.')
         else:
             self.model = YOLO(self.weights_file)  # load trained model
 
-        self.sub = self.create_subscription(Image, '/camera/camera/color/image_raw', self.callback, 10)
+        self.sub = self.node.create_subscription(Image, 
+                                                 '/camera/camera/color/image_raw',
+                                                 self.callback, 10)
+
+        self.camera_info_sub = self.node.create_subscription(CameraInfo, 
+                                                             '/camera/camera/color/camera_info',
+                                                             self.camera_info_cb, 10)
+        self.depth_sub = self.node.create_subscription(
+            Image, "/camera/camera/aligned_depth_to_color/image_raw",
+            self.depth_cb, 10
+        )
+        self.camera_info = None
 
         # Publishers
-        self.pub_overlay = self.create_publisher(
+        self.pub_overlay = self.node.create_publisher(
             Image, 'yolo/overlay', 10)
-        self.pub_markers = self.create_publisher(
-            MarkerArray, 'yolo/marker_array', 10)
-        
-        self.depth_sub = self.create_subscription(
-            Image, "/camera/camera/aligned_depth_to_color/image_raw", self.depth_cb, 10
-        )
         self.depth_frame = None
+        self.detected_objects = []
+        self.detected_targets = []
+        self.object_numbers = {'triangle': 0,
+                               'rectangle': 0,
+                               'square': 0,
+                               'circle': 0}
+
+        self.planning_scene = PlanningScene(node)
+    
+    def camera_info_cb(self, msg):
+        self.camera_info = msg
 
     def depth_cb(self, msg):
         self.depth_frame = self.bridge.imgmsg_to_cv2(
@@ -113,24 +135,25 @@ class YoloDetector(Node):
     def callback(self, msg):
         img = self.bridge.imgmsg_to_cv2(msg, "bgr8")
         results = self.model(img)
-
-        marker_array = MarkerArray()
         overlay = img.copy()
 
         if results is None or len(results) == 0:
             self.pub_overlay.publish(self.bridge.cv2_to_imgmsg(overlay, "bgr8"))
-            self.pub_markers.publish(marker_array)
-            self.get_logger().info("No detections")
+            self.node.get_logger().info("No detections")
             return
 
         obb_list = results[0].obb
 
         if obb_list is None or len(obb_list) == 0:
             self.pub_overlay.publish(self.bridge.cv2_to_imgmsg(overlay, "bgr8"))
-            self.pub_markers.publish(marker_array)
-            self.get_logger().info("No detections")
+            self.node.get_logger().info("No detections")
             return
-
+        
+        if self.depth_frame is None or self.camera_info is None:
+            return
+        # reset detected objects and targets every frame update
+        self.detected_objects = []
+        self.detected_targets = []
         for i, obb in enumerate(obb_list):
             conf = float(obb.conf[0])
 
@@ -138,98 +161,80 @@ class YoloDetector(Node):
                 continue
 
             xc, yc, w, h, theta_rad = obb.xywhr[0].tolist()
-            self.get_logger().info(f"OBB raw data: {obb}")
+            self.node.get_logger().info(f"OBB raw data: {obb}")
             theta_deg = math.degrees(theta_rad)
-            if self.depth_frame is not None:
-                obj_depth_m, obj_height_m = get_depth(self.depth_frame, xc, yc, w, h)
-                self.get_logger().info(f"{obj_depth_m} {obj_height_m}")
 
-            self.get_logger().info(f"Bounding Box {i}: center= ({xc},{yc}), w={w}, h={h}, angle={theta_deg:.1f}°")
+            obj_depth_m, obj_height_m = get_depth(self.depth_frame, xc, yc, w, h)
+            self.node.get_logger().info(f"{obj_depth_m} {obj_height_m}")
+
+            self.node.get_logger().info(f"Bounding Box {i}: center= ({xc},{yc}), w={w}, h={h}, angle={theta_deg:.1f}°")
             cls_id = int(obb.cls[0])
             class_name = self.model.names[cls_id]
 
-            # overlay drawing
-            label = f"{class_name} {conf:.2f}"
-            rotatedRect = ((xc, yc), (w, h), theta_deg)
-            cv2.boxPoints(rotatedRect)
-            box = cv2.boxPoints(rotatedRect)
-            box = box.astype(int)
-            cv2.drawContours(overlay, [box], 0, (0, 255, 0), 2)
-            cv2.circle(overlay, (int(xc), int(yc)), 4, (0, 0, 255), -1)
-            cv2.putText(
-                overlay,
-                label,
-                (int(xc), int(yc)),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.6,
-                (0, 255, 0),
-                2,
-            )
+            # logic to handle adding stuff to planning scene
 
-            # CUBE marker
-            cube = Marker()
-            cube.header.stamp = msg.header.stamp
-            # cube.header.frame_id = 'camera'
-            cube.header.frame_id = 'map'
-            cube.ns = "yolo"
-            cube.id = i
-            cube.type = Marker.CUBE
-            cube.action = Marker.ADD
+            # get camera data
+            fx = self.camera_info.k[0]
+            fy = self.camera_info.k[4]
+            cx = self.camera_info.k[2]
+            cy = self.camera_info.k[5]
 
-            S = 0.01  # scale factor from image pixels to world units
+            # get object pose in camera frame
+            aPose = actual_pose(xc, yc, theta_rad, obj_depth_m,
+                                obj_height_m, cx, cy, fx, fy, 'camera_tf')
 
-            cube.pose.position.x = xc * S
-            cube.pose.position.y = yc * S
-            cube.pose.position.z = 0.0
-            cube.pose.orientation.x = 0.0
-            cube.pose.orientation.y = 0.0
-            cube.pose.orientation.z = math.sin(theta_rad / 2)
-            cube.pose.orientation.w = math.cos(theta_rad / 2)
+            # convert pose to frame of "base" of fer franka robot
+            # assume we have a transform between base and camera frame itself from some other code
+            wPose = aPose
 
-            cube.scale.x = w * S
-            cube.scale.y = h * S
-            cube.scale.z = 0.01
+            # convert width and height to meters from pixels
+            rw = w * obj_depth_m/fx
+            rh = h * obj_depth_m/fy
 
-            cube.color.r = 0.0
-            cube.color.g = 1.0
-            cube.color.b = 0.0
-            cube.color.a = 0.8
-
-            marker_array.markers.append(cube)
-
-            # TEXT marker
-            text = Marker()
-            text.header = cube.header
-            text.ns = "yolo_text"
-            text.id = i + 1000
-            text.type = Marker.TEXT_VIEW_FACING
-            text.action = Marker.ADD
-
-            text.pose.position.x = xc * S
-            text.pose.position.y = yc * S
-            text.pose.position.z = 0.05
-
-            # text.scale.x = 1.0
-            # text.scale.y = 1.0
-            text.scale.z = 0.5
-
-            text.color.r = 1.0
-            text.color.g = 1.0
-            text.color.b = 1.0
-            text.color.a = 1.0
-
-            text.text = f"{class_name}\n{xc:.0f},{yc:.0f}\n{theta_deg:.0f}deg"
-
-            marker_array.markers.append(text)
-
+            # construct dictionary entry for item
+            item = {
+                'yolo_id': class_name,
+                'size': (rw, rh),
+                'height': obj_height_m,
+                'pose': wPose.pose,
+                'act_id': None
+            }
+            # determine whether item is object or target
+            if has_depth(self.depth_frame, xc, yc, w, h):
+                self.detected_objects.append(item)
+            else:
+                self.detected_targets.append(item)
+            
         # Publish results
         self.pub_overlay.publish(self.bridge.cv2_to_imgmsg(overlay, "bgr8"))
-        self.pub_markers.publish(marker_array)
+        # assign ids for each object
+        self.assign_object_id()
+        # match each target to object
+        self.match_targets()
 
 
-def main():
-    rclpy.init()
-    node = YoloDetector()
-    rclpy.spin(node)
-    node.destroy_node()
-    rclpy.shutdown()
+    def assign_object_id(self):
+        for obj in self.detected_objects:
+            self.detected_objects[obj['yolo_id']] += 1
+        return self.detected_objects
+
+    def match_targets(self):
+
+        for target in self.detected_targets:
+            # compute cost between this target and all objects of same type
+            costs = [self.cost_fun(obj, target)
+                     for obj in self.detected_objects
+                     if (obj['yolo_id'] == target['yolo_id'] and
+                         self.cost_fun(obj, target) <= 0.5)]
+            
+            if costs is None:
+                target['act_id'] = -1
+                continue
+            # match id based on the lowest cost
+            obj = self.detected_objects[np.argmin(costs)]
+            target['act_id'] = obj['act_id']
+
+    def cost_fun(self, obj, target):
+        return np.linalg.norm(np.array(obj['size']) -
+                              np.array(target['size']))
+    
