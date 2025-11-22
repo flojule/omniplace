@@ -114,10 +114,11 @@ class GraspObject(Node):
         
         return True
 
-def main():
-    rclpy.init()
-    rclpy.spin(GraspObject())
+def main(args=None):
+    rclpy.init(args=args)
+    node = GraspObject()
+    rclpy.spin(node)
+    node.destroy_node()
     rclpy.shutdown()
-
 if __name__ == "__main__":
     main()

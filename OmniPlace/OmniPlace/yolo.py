@@ -359,9 +359,11 @@ class YoloDetector(Node):
                               np.array(target['size']))
     
 
-def main():
-    rclpy.init()
-    rclpy.spin(YoloDetector())
+def main(args=None):
+    rclpy.init(args=args)
+    node = YoloDetector()
+    rclpy.spin(node)
+    node.destroy_node()
     rclpy.shutdown()
 
 
