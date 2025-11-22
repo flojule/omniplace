@@ -7,6 +7,7 @@ from ultralytics import YOLO
 from enum import Enum, auto
 from OmniPlace.actual_pose import actual_pose
 from copy import deepcopy
+import rclpy
 
 class YOLO_STATE(Enum):
     SCAN = auto()
@@ -212,9 +213,12 @@ class YoloDetector(Node):
 
     def get_detections(self):
         if self.yolo_state == YOLO_STATE.SCAN_COMPLETE:
-            return self.final_detections
-        else:
-            return []
+            det_copy = deepcopy(self.final_detections)
+            # reset scan state so subsequent calls won't re-use the same data
+            self.final_detections = []
+            self.yolo_state = YOLO_STATE.IDLE
+            return det_copy
+        return []
     
     def start_scan(self):
         self.num_frames = 0
@@ -255,17 +259,7 @@ class YoloDetector(Node):
         self.match_targets()
 
         return True
-    '''
-    def populate_planning_scene(self):
-        for obj in self.objects:
-            self.planning_scene.add_box(f"object_{obj['yolo_id']}_{obj['act_id']}",
-                                        obj['pose'].pose,
-                                        [obj['size'][0], obj['size'][1], obj['height']])
-        for tgt in self.targets:
-            self.planning_scene.add_box(f"target_{tgt['yolo_id']}_{tgt['act_id']}",
-                                        tgt['pose'],
-                                        [tgt['size'][0], tgt['size'][1], 0.01])
-    '''
+
     def assign_act_ids(self):
         """
         Assigns incremental act_id values for each object.
@@ -365,5 +359,12 @@ class YoloDetector(Node):
                               np.array(target['size']))
     
 
+def main():
+    rclpy.init()
+    rclpy.spin(YoloDetector())
+    rclpy.shutdown()
 
+
+if __name__ == "__main__":
+    main()
 

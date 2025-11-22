@@ -8,10 +8,10 @@
 
     <!-- launch rviz -->
     <!-- <node pkg="rviz2" exec="rviz2" args="-d $(var rviz_config)" /> -->
-
+    <!--
     <include file="$(find-pkg-share OmniPlace)/launch/pickplace.launch.xml">
     </include>
-
+-->
     <!-- start yolo -->
     <node pkg="OmniPlace" exec="yolo" >
         <param name="weights_file" value="$(var weights_file)" />
@@ -33,7 +33,5 @@
         <arg name="rgb_height" value="480"/>
         <arg name="rgb_fps"    value="30"/>
     </include>
-
-
 
 </launch>

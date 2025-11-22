@@ -42,7 +42,7 @@ class GraspObject(Node):
 
         # get objects and targets from yolo scan
         self.objects = [item for item in detections if item['type'] == 'object']
-        self.targets = [item for item in detections if item['city'] != 'object']
+        self.targets = [item for item in detections if item['type'] != 'object']
     
         # Print detected object list
         for obj in self.objects:
@@ -113,3 +113,11 @@ class GraspObject(Node):
         await self.mpi.plan_path_joint(home_config, execute=True)
         
         return True
+
+def main():
+    rclpy.init()
+    rclpy.spin(GraspObject())
+    rclpy.shutdown()
+
+if __name__ == "__main__":
+    main()
