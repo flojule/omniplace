@@ -1,5 +1,0 @@
-string object_name   # e.g. "circle_1"
----
-
-bool success
-string message
