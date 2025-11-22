@@ -246,7 +246,7 @@ class PlanningScene:
             if marker.ns == 'objects':
                 name = f'object_{marker.id}'
             elif marker.ns == 'targets':
-                name = f'target_{marker.id}_{marker}'
+                name = f'target_{marker.id}'
             else:
                 continue  # unknown namespace
             detected_ids.add(name)
