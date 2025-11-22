@@ -3,16 +3,34 @@
 from example_interfaces.srv import Trigger
 
 from geometry_msgs.msg import Pose
-
 from moveit_msgs.srv import GetPlanningScene
+from moveit_msgs.msg import CollisionObject
+from shape_msgs.msg import SolidPrimitive
 
 from OmniPlace.Interface import (
     MotionPlanningInterface as Interface,
 )
 
+
+
 import rclpy
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.node import Node
+
+def get_pair_id_from_name(name: str) -> int | None:
+    """
+    Extract the 3-digit pair id from a name like 'object_1002' or 'target_2002'.
+
+    Example:
+        'object_1002' -> 2
+        'target_2002' -> 2
+    """
+    try:
+        raw = name.split('_')[1]       # '1002'
+        nid = int(raw)                 # 1002
+        return nid % 1000              # 2
+    except (IndexError, ValueError):
+        return None
 
 
 class PickNode(Node):
@@ -63,20 +81,6 @@ class PickNode(Node):
         future = self.get_scene.call_async(GetPlanningScene.Request())
         await future
         scene_resp = future.result()
-        scene = scene_resp.scene
-
-#assuming this
-# objects = {
-#     "square": {
-#         "height":
-#         "angle":
-#         "pose":   
-#     },
-#     "circle": {
-#         "height":
-#         "angle":
-#         "pose":
-#     },
 
         objects = self.interface.scene.objects
         targets = self.interface.scene.targets
@@ -86,35 +90,64 @@ class PickNode(Node):
             response.success = False
             response.message = 'No objects or targets found in the scene.'
             return response
+        
+        objects_by_pair: dict[int, str] = {}
+        for name in objects.keys():
+            pid = get_pair_id_from_name(name)
+            if pid is not None:
+                objects_by_pair[pid] = name
 
-        # names that exist in objects and targets
-        common_names = sorted(set(objects.keys()) & set(targets.keys()))
-        if not common_names:
+        targets_by_pair: dict[int, str] = {}
+        for name in targets.keys():
+            pid = get_pair_id_from_name(name)
+            if pid is not None:
+                targets_by_pair[pid] = name
+
+        if not objects_by_pair or not targets_by_pair:
+            self.get_logger().error('No valid object/target IDs found for pairing.')
+            response.success = False
+            response.message = 'No valid object/target IDs found for pairing.'
+            return response
+
+        common_pairs = sorted(set(objects_by_pair.keys()) & set(targets_by_pair.keys()))
+        if not common_pairs:
             self.get_logger().error(
-                'No matching object-target pairs found in the scene.'
+                'No matching object-target pairs found (by last 3 digits).'
             )
             response.success = False
-            response.message = 'No matching object-target pairs found in the scene.'
+            response.message = 'No matching object-target pairs found.'
             return response
 
         self.get_logger().info(
-            f"Found {len(common_names)} object-target pairs: {common_names}"
+            f"Found {len(common_pairs)} object-target pairs (by last 3 digits): {common_pairs}"
         )
 
         any_success = False
 
         # Loop through all matched pairs 
-        for name in common_names:
-            obj = objects[name]
-            target = targets[name]
+        for pair_id in common_pairs:
+            obj_name = objects_by_pair[pair_id]
+            target_name = targets_by_pair[pair_id]
 
-            self.get_logger().info(f"Starting pick & place for '{name}'")
-            ok = await self.pick_and_place_one(name, obj, target)
+            obj = objects[obj_name]
+            target = targets[target_name]
+
+            self.get_logger().info(
+                f"Starting pick & place for pair {pair_id}: "
+                f"object='{obj_name}', target='{target_name}'"
+            )
+
+            ok = await self.pick_and_place_one(obj_name, obj, target)
             if ok:
                 any_success = True
-                self.get_logger().info(f"Successfully placed '{name}'")
+                self.get_logger().info(
+                    f"Successfully placed pair {pair_id} "
+                    f"(object='{obj_name}' -> target='{target_name}')"
+                )
             else:
-                self.get_logger().warn(f"Pick & place failed for '{name}', continuing")
+                self.get_logger().warn(
+                    f"Pick & place failed for pair {pair_id}, continuing"
+                )
 
         if not any_success:
             response.success = False
@@ -125,22 +158,41 @@ class PickNode(Node):
 
         return response
 
-    async def pick_and_place_one(self, name: str, obj: dict, target: dict) -> bool:
+    async def pick_and_place_one(self,
+                                 name: str,
+                                 obj: CollisionObject,
+                                 target: CollisionObject) -> bool:
+        """
+        Execute pick and place for a single object-target pair.
 
-        # Assuming:
-        #   obj    = {"pose": Pose, "height": float, ...}
-        #   target = {"pose": Pose, "height": float, ...}
+        Args
+        ----
+        name : str
+            The object name (e.g. "object_1002"). Used for attach/detach.
+        obj : CollisionObject
+            The object collision geometry.
+        target : CollisionObject
+            The target collision geometry.
+        """
         try:
-            obj_pose = obj["pose"]
-            obj_height = obj["height"]
-            target_pose = target["pose"]
+            obj_pose = obj.primitive_poses[0]
+            obj_prim = obj.primitives[0]
+
+            obj_height = obj_prim.dimensions[2]
+
+            target_pose = target.primitive_poses[0]
+            target_prim = target.primitives[0]
+            if target_prim.type == SolidPrimitive.BOX and len(target_prim.dimensions) >= 3:
+                target_height = target_prim.dimensions[2]
+            else:
+                target_height = obj_height
 
             obj_top_z = obj_pose.position.z + obj_height / 2.0
-            target_top_z = obj_top_z
+            target_top_z = target_pose.position.z + target_height / 2.0
 
             self.get_logger().info(
-                f"object to pick: {name} at height {obj_height:.3f} m at "
-                f"{obj_pose.position.x:.3f}, {obj_pose.position.y:.3f}"
+                f"object to pick: {name} height={obj_height:.3f} m at "
+                f"({obj_pose.position.x:.3f}, {obj_pose.position.y:.3f}, {obj_pose.position.z:.3f})"
             )
 
             dz_plus = 0.05
@@ -167,7 +219,7 @@ class PickNode(Node):
             pose_30.position.z = target_top_z + dz_plus
             pose_30.orientation = obj_pose.orientation
 
-            # Same position as before, rotate to match target orientation
+            # Match target orientation
             pose_40 = Pose()
             pose_40.position.x = target_pose.position.x
             pose_40.position.y = target_pose.position.y
@@ -225,8 +277,6 @@ class PickNode(Node):
         except Exception as e:
             self.get_logger().error(f"Exception in pick_and_place_one for '{name}': {e}")
             return False
-
-
 
 def main(args=None):
     """Run the main function."""
