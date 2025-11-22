@@ -34,7 +34,6 @@ setup(
     },
     entry_points={
         "console_scripts": [
-            'yolo_node = OmniPlace.yolo:main',
             'grasp_node = OmniPlace.run:main',
             'callibration_node = OmniPlace.camera_callibration:main',
         ],

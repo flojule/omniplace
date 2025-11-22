@@ -8,41 +8,43 @@ from enum import Enum, auto
 from OmniPlace.actual_pose import actual_pose
 from copy import deepcopy
 import rclpy
+import cv2
 
 class YOLO_STATE(Enum):
     SCAN = auto()
     IDLE = auto()
     SCAN_COMPLETE = auto()
 
-class YoloDetector(Node):
+class YoloDetector():
 
-    def __init__(self):
-        super().__init__('yolo_detector')
+    def __init__(self, node: Node):
+        self.node = node
         self.bridge = CvBridge()
-        self.declare_parameter('training', False)
-        self.training = self.get_parameter('training').value
+        self.node.declare_parameter('training', False)
+        self.training = self.node.get_parameter('training').value
 
-        self.declare_parameter('weights_file', '')
-        self.weights_file = (self.get_parameter('weights_file')
+        self.node.declare_parameter('weights_file', '')
+        self.weights_file = (self.node.get_parameter('weights_file')
                            .get_parameter_value().string_value)
         if self.training:
-            self.get_logger().info('Training model...')
+            self.node.get_logger().info('Training model...')
             self.model = YOLO('yolo11n-obb.pt')
             self.model.train(data='/home/florian-jule/datasets/data.yaml',
                              epochs=10,
                              imgsz=320)
-            self.get_logger().info('Training completed.')
+            self.node.get_logger().info('Training completed.')
         else:
+            self.node.get_logger().info(f"{self.weights_file}")
             self.model = YOLO(self.weights_file)  # load trained model
 
-        self.sub = self.create_subscription(Image, 
+        self.sub = self.node.create_subscription(Image, 
                                             '/camera/camera/color/image_raw',
                                             self.callback, 10)
 
-        self.camera_info_sub = self.create_subscription(CameraInfo, 
+        self.camera_info_sub = self.node.create_subscription(CameraInfo, 
                                                         '/camera/camera/color/camera_info',
                                                         self.camera_info_cb, 10)
-        self.depth_sub = self.create_subscription(
+        self.depth_sub = self.node.create_subscription(
             Image, '/camera/camera/aligned_depth_to_color/image_raw',
             self.depth_cb, 10
         )
@@ -50,11 +52,11 @@ class YoloDetector(Node):
         self.buffer = []
         self.final_detections = []
         # Publishers
-        self.pub_overlay = self.create_publisher(
+        self.pub_overlay = self.node.create_publisher(
             Image, 'yolo/overlay', 10)
         self.depth_frame = None
-        
-        self.yolo_state = YOLO_STATE.IDLE
+        self.num_frames = 0
+        self.yolo_state = YOLO_STATE.SCAN
     
     def camera_info_cb(self, msg):
         self.camera_info = msg
@@ -65,10 +67,10 @@ class YoloDetector(Node):
         )
 
     def callback(self, msg):
-        self.get_logger().info(f"{self.yolo_state}")
+        #self.node.get_logger().info(f"{self.yolo_state}")
         if self.yolo_state != YOLO_STATE.SCAN:
             return
-        if self.num_frames >= 30:
+        if self.num_frames >= 60:
             self.num_frames = 0
             self.update_objects()
             self.yolo_state = YOLO_STATE.SCAN_COMPLETE
@@ -80,14 +82,14 @@ class YoloDetector(Node):
 
         if results is None or len(results) == 0:
             self.pub_overlay.publish(self.bridge.cv2_to_imgmsg(overlay, "bgr8"))
-            self.get_logger().info("No detections")
+            self.node.get_logger().info("No detections")
             return
 
         obb_list = results[0].obb
 
         if obb_list is None or len(obb_list) == 0:
             self.pub_overlay.publish(self.bridge.cv2_to_imgmsg(overlay, "bgr8"))
-            self.get_logger().info("No detections")
+            self.node.get_logger().info("No detections")
             return
         
         if self.depth_frame is None or self.camera_info is None:
@@ -101,15 +103,33 @@ class YoloDetector(Node):
                 continue
 
             xc, yc, w, h, theta_rad = obb.xywhr[0].tolist()
-            self.get_logger().info(f"OBB raw data: {obb}")
+            self.node.get_logger().info(f"OBB raw data: {obb}")
             theta_deg = math.degrees(theta_rad)
 
             obj_depth_m, obj_height_m = self.get_depth(self.depth_frame, xc, yc, w, h)
-            self.get_logger().info(f"{obj_depth_m} {obj_height_m}")
+            self.node.get_logger().info(f"{obj_depth_m} {obj_height_m}")
 
-            self.get_logger().info(f"Bounding Box {i}: center= ({xc},{yc}), w={w}, h={h}, angle={theta_deg:.1f}°")
+            self.node.get_logger().info(f"Bounding Box {i}: center= ({xc},{yc}), w={w}, h={h}, angle={theta_deg:.1f}°")
             cls_id = int(obb.cls[0])
             class_name = self.model.names[cls_id]
+
+            # overlay drawing
+            label = f"{class_name} {conf:.2f}"
+            rotatedRect = ((xc, yc), (w, h), theta_deg)
+            cv2.boxPoints(rotatedRect)
+            box = cv2.boxPoints(rotatedRect)
+            box = box.astype(int)
+            cv2.drawContours(overlay, [box], 0, (0, 255, 0), 2)
+            cv2.circle(overlay, (int(xc), int(yc)), 4, (0, 0, 255), -1)
+            cv2.putText(
+                overlay,
+                label,
+                (int(xc), int(yc)),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.6,
+                (0, 255, 0),
+                2,
+            )
 
             # get camera data
             fx = self.camera_info.k[0]
@@ -130,23 +150,18 @@ class YoloDetector(Node):
             # construct dictionary entry for item
             item = {
                 'yolo_id': class_name,
-                'size': None,
+                'size': (rw, rh, obj_height_m),
                 'type': None,
                 'pose': aPose,
                 'act_id': None
             }
-            # figure out if detection is object or target
-            if self.has_depth(self.depth_frame, xc, yc, w, h):
-                item['type'] = 'object'
-                item['size'] = (rw, rh, obj_height_m)
-            else:
-                item['type'] = 'target'
-                item['size'] = (rw, rh, 0.001)
            
             detection.append(item)
             
         # Publish results
         self.pub_overlay.publish(self.bridge.cv2_to_imgmsg(overlay, 'bgr8'))
+        cv2.imshow("overlay", overlay)
+        cv2.waitKey(1)
         # append detections to buffer
         self.buffer.append(detection)
         self.num_frames += 1
@@ -224,42 +239,39 @@ class YoloDetector(Node):
     def start_scan(self):
         self.num_frames = 0
         self.clear_buffer()
-        self.get_logger().info("yolo starting scan")
+        self.node.get_logger().info("yolo starting scan")
         self.yolo_state = YOLO_STATE.SCAN
-        self.get_logger().info("yolo state changed")
+        self.node.get_logger().info("yolo state changed")
+
     def update_objects(self):
         scan_items = []
         self.final_detections = []
-        # get all items from scan into a single list
+
         for scan_frame in self.buffer:
             scan_items.extend(scan_frame)
-        
-        if scan_items == []:
+
+        if not scan_items:
             return False
-        
-        # sort items into groups based on similarity
-        scan_groups = []
 
-        for item in scan_items:
-            found_group = False
-            for group in scan_groups:
-                if self.in_group(item, group[0]):
-                    group.append(item)
-                    found_group = True
-        
-            if not found_group:
-                scan_groups.append([item])
-        
-        # compute average pose in each group
-
+        scan_groups = self.group_scan_items(scan_items,
+                                   pos_thresh=0.03,
+                                   size_thresh=0.02,
+                                   sort_by_depth=True)
+        # Now compute final median representatives
         for group in scan_groups:
             final_est = self.average_group(group)
+            final_est['type'] = (
+                'object' if final_est['size'][2] > 0.02 else 'target'
+            )
             self.final_detections.append(final_est)
-        # assign object ids
+
+        # Assign act_id after grouping
         self.assign_act_ids()
-        # match targets
+
+        # Match objects to targets
         self.match_targets()
 
+        self.node.get_logger().info(f"{self.final_detections}")
         return True
 
     def assign_act_ids(self):
@@ -288,8 +300,8 @@ class YoloDetector(Node):
                 counters[shape] += 1
 
     def in_group(self, item1, item2,
-                 pos_thresh=0.03, 
-                 size_thresh=0.05):
+                 pos_thresh=0.1,
+                 size_thresh=0.1):
         # Must be same class
         if item1['yolo_id'] != item2['yolo_id']:
             return False
@@ -298,8 +310,8 @@ class YoloDetector(Node):
             return False
 
         # Must share similar position
-        p1 = np.array([item1.pose.position.x, item1.pose.position.y, item1.pose.position.z])
-        p2 = np.array([item2.pose.position.x, item2.pose.position.y, item2.pose.position.z])
+        p1 = np.array([item1['pose'].pose.position.x, item1['pose'].pose.position.y, item1['pose'].pose.position.z])
+        p2 = np.array([item2['pose'].pose.position.x, item2['pose'].pose.position.y, item2['pose'].pose.position.z])
         if np.linalg.norm(p1 - p2) > pos_thresh:
             return False
 
@@ -360,12 +372,87 @@ class YoloDetector(Node):
         return np.linalg.norm(np.array(obj['size']) -
                               np.array(target['size']))
     
+    def group_scan_items(self, scan_items,
+                        pos_thresh=0.03,
+                        size_thresh=0.02,
+                        sort_by_depth=True):
+        """
+        Robust grouping of scan_items into clusters.
+        - pos_thresh: Euclidean distance threshold (meters)
+        - size_thresh: absolute L2 norm threshold on size vector (meters)
+        Returns: list of groups (each group is list of items)
+        """
+        if not scan_items:
+            return []
 
-def main(args=None):
-    rclpy.init(args=args)
-    node = YoloDetector()
-    rclpy.spin(node)
-    node.destroy_node()
-    rclpy.shutdown()
+        # Optional: sort items so stable / near detections cluster first
+        if sort_by_depth:
+            # sort by z coordinate (near -> far) to make near, confident detections anchor clusters
+            scan_items = sorted(scan_items, key=lambda it: it['pose'].pose.position.z)
+
+        groups = []
+
+        for item in scan_items:
+            placed = False
+
+            # ensure item has valid numeric size (tuple/list of 3)
+            try:
+                item_size = np.array(item['size'], dtype=float)
+            except Exception:
+                # fallback: treat missing size as big so it won't cluster
+                item_size = np.array([1e3, 1e3, 1e3], dtype=float)
+
+            item_pos = np.array([
+                item['pose'].pose.position.x,
+                item['pose'].pose.position.y,
+                item['pose'].pose.position.z
+            ], dtype=float)
+
+            for g in groups:
+                # quick type/class check first
+                if item['yolo_id'] != g['class']:
+                    continue
+                if item['type'] != g['type']:
+                    continue
+
+                # compute group's median centroid & size 
+                g_pos = g['median_pos']
+                g_size = g['median_size']
+
+                # distance checks
+                pos_dist = np.linalg.norm(item_pos - g_pos)
+                size_dist = np.linalg.norm(item_size - g_size)
+
+                if pos_dist <= pos_thresh and size_dist <= size_thresh:
+                    # place into this group and update medians incrementally
+                    g['members'].append(item)
+
+                    # recompute medians (using numpy median on stacked arrays)
+                    positions = np.array([[m['pose'].pose.position.x,
+                                        m['pose'].pose.position.y,
+                                        m['pose'].pose.position.z]
+                                        for m in g['members']], dtype=float)
+                    sizes = np.array([np.array(m['size'], dtype=float) for m in g['members']], dtype=float)
+
+                    g['median_pos'] = np.median(positions, axis=0)
+                    g['median_size'] = np.median(sizes, axis=0)
+
+                    placed = True
+                    break
+
+            if not placed:
+                # create new group with cached medians
+                groups.append({
+                    'class': item['yolo_id'],
+                    'type': item['type'],
+                    'members': [item],
+                    'median_pos': item_pos,
+                    'median_size': item_size
+                })
+
+        # convert groups to nested list
+        simple_groups = [g['members'] for g in groups]
+        return simple_groups
+
 
 

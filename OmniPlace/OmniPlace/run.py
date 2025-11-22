@@ -12,7 +12,7 @@ class GraspObject(Node):
         self.objects = []
         self.targets = []
 
-        self.yolo = YoloDetector()
+        self.yolo = YoloDetector(self)
 
         #self.mpi = MotionPlanningInterface(self)
 
