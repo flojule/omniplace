@@ -3,7 +3,7 @@
 from geometry_msgs.msg import Pose
 
 from moveit_msgs.msg import (
-    PlanningScene as PS_msg, AttachedCollisionObject, CollisionObject, ObjectColor)
+    PlanningScene as PS_msg, AttachedCollisionObject, CollisionObject, ObjectColor, AllowedCollisionMatrix)
 
 from rclpy.node import Node
 
@@ -73,7 +73,6 @@ class PlanningScene:
         new_co.primitives.append(box)
         new_co.primitive_poses.append(pose)
         new_co.operation = CollisionObject.ADD
-        # self.objects_publisher.publish(new_co)
 
         # add color
         color = ObjectColor()
@@ -99,16 +98,17 @@ class PlanningScene:
             color.color.b = 0.0
             color.color.a = 0.8
 
-        ps.object_colors.append(color)
-        ps.world.collision_objects.append(new_co)
-        self.scene_publisher.publish(ps)
-
         if is_constant:
             self.constants[name] = new_co
         elif 'target' in name:
             self.targets[name] = new_co
         else:
             self.objects[name] = new_co
+
+        ps.object_colors.append(color)
+        ps.world.collision_objects.append(new_co)
+        self.scene_publisher.publish(ps)
+
         self.node.get_logger().info(f'Added {name} to planning scene.')
 
     def remove_box(self, name: str):
@@ -269,6 +269,16 @@ class PlanningScene:
         existing_ids = set(self.targets.keys())
         for name in existing_ids - detected_ids:
             self.remove_box(name)
+
+    def refresh_scene(self):
+        """Refresh the planning scene based on detected objects."""
+        names = self.objects.keys() | self.targets.keys()
+        for name in names:
+            self.remove_box(name)  # remove all existing objects
+
+        for item in self.node.detections:
+            name = f"{item['type']}_{item['yolo_id']}_{item['act_id']}"
+            self.add_box(name, item['pose'], item['dimensions'])
 
     def publish_scene(self):
         """Publish the current planning scene."""
