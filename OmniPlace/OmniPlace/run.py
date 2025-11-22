@@ -14,9 +14,9 @@ class GraspObject(Node):
 
         self.yolo = YoloDetector()
 
-        self.mpi = MotionPlanningInterface(self)
+        #self.mpi = MotionPlanningInterface(self)
 
-        self.planning_scene = PlanningScene(self)
+        #self.planning_scene = PlanningScene(self)
 
         self.init_scan_srv = self.create_service(Trigger, 'init', self.init_cb)
         self.pick_srv = self.create_service(Trigger, 'pick', self.pick_cb)
@@ -30,7 +30,9 @@ class GraspObject(Node):
         self.yolo.clear_buffer()
 
         # Run YOLO scan
+        self.get_logger().info("about to start scan")
         self.yolo.start_scan()
+        self.get_logger().info("starting scan")
         while self.yolo.yolo_state != YOLO_STATE.SCAN_COMPLETE:
             rclpy.spin_once(self, timeout_sec=0.01)
         
@@ -114,11 +116,11 @@ class GraspObject(Node):
         
         return True
 
+
 def main(args=None):
     rclpy.init(args=args)
     node = GraspObject()
     rclpy.spin(node)
     node.destroy_node()
     rclpy.shutdown()
-if __name__ == "__main__":
-    main()
+

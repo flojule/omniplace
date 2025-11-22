@@ -13,9 +13,11 @@
     </include>
 -->
     <!-- start yolo -->
-    <node pkg="OmniPlace" exec="yolo" >
+    <node pkg="OmniPlace" exec="yolo_node" >
         <param name="weights_file" value="$(var weights_file)" />
     </node>
+
+    <node pkg="OmniPlace" exec="grasp_node"/>
     
     <!--start real sense camera node-->
     <include file="$(find-pkg-share realsense2_camera)/launch/rs_launch.py">

@@ -65,6 +65,7 @@ class YoloDetector(Node):
         )
 
     def callback(self, msg):
+        self.get_logger().info(f"{self.yolo_state}")
         if self.yolo_state != YOLO_STATE.SCAN:
             return
         if self.num_frames >= 30:
@@ -223,8 +224,9 @@ class YoloDetector(Node):
     def start_scan(self):
         self.num_frames = 0
         self.clear_buffer()
+        self.get_logger().info("yolo starting scan")
         self.yolo_state = YOLO_STATE.SCAN
-    
+        self.get_logger().info("yolo state changed")
     def update_objects(self):
         scan_items = []
         self.final_detections = []
@@ -366,7 +368,4 @@ def main(args=None):
     node.destroy_node()
     rclpy.shutdown()
 
-
-if __name__ == "__main__":
-    main()
 
