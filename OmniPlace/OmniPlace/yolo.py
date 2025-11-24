@@ -20,6 +20,7 @@ class YoloDetector():
     def __init__(self, node: Node):
         self.node = node
         self.bridge = CvBridge()
+        self.debug = True
         self.node.declare_parameter('training', False)
         self.training = self.node.get_parameter('training').value
 
@@ -57,6 +58,21 @@ class YoloDetector():
         self.depth_frame = None
         self.num_frames = 0
         self.yolo_state = YOLO_STATE.SCAN
+
+        self.min_area = 1000
+        self.prev_mask: np.ndarray | None = None
+
+    def log_item(self, prefix: str, item: dict):
+        """Log a single detection"""
+        pos = item['pose'].pose.position
+        size = item['size']
+        self.node.get_logger().info(
+            f"{prefix} yolo_id={item['yolo_id']}, "
+            f"type={item['type']}, act_id={item['act_id']}, "
+            f"pos=({pos.x:.3f}, {pos.y:.3f}, {pos.z:.3f}), "
+            f"size=(w={size[0]:.3f}, h={size[1]:.3f}, z_height={size[2]:.3f})"
+        )
+
     
     def camera_info_cb(self, msg):
         self.camera_info = msg
@@ -65,6 +81,38 @@ class YoloDetector():
         self.depth_frame = self.bridge.imgmsg_to_cv2(
             msg, desired_encoding='passthrough'
         )
+
+    def apply_mask(self, bgr: np.ndarray) -> np.ndarray:
+        """
+        Convert BGR camera image to a binary mask:
+        shapes = white, background = black
+        """
+        gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+        gray_blur = cv2.GaussianBlur(gray, (5, 5), 0)
+
+        #sets pixel value > 220 to 255 and < 220 to 0
+        ret, mask = cv2.threshold(gray_blur, 220, 255, cv2.THRESH_BINARY,)
+        kernel = np.ones((3, 3), np.uint8)
+        #remove noise
+        mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel, iterations=1)
+        #closes holes
+        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel, iterations=2)
+
+        contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+
+        h, w = gray.shape
+        final_mask = np.zeros((h, w), dtype=np.uint8)
+
+        for cnt in contours:
+            area = cv2.contourArea(cnt)
+            if area < self.min_area:
+                continue
+            cv2.drawContours(final_mask, [cnt], -1, 255, thickness=cv2.FILLED)
+
+        #makes the white region bigger if at least 1 pixel is under the kernel
+        final_mask = cv2.dilate(final_mask, kernel, iterations=1)
+
+        return final_mask
 
     def callback(self, msg):
         #self.node.get_logger().info(f"{self.yolo_state}")
@@ -77,7 +125,10 @@ class YoloDetector():
             return
         
         img = self.bridge.imgmsg_to_cv2(msg, "bgr8")
-        results = self.model(img)
+        mask = self.apply_mask(img)
+
+        yolo_input = cv2.merge([mask, mask, mask])
+        results = self.model(yolo_input)
         overlay = img.copy()
 
         if results is None or len(results) == 0:
@@ -99,17 +150,17 @@ class YoloDetector():
         for i, obb in enumerate(obb_list):
             conf = float(obb.conf[0])
 
-            if conf < 0.8:
+            if conf < 0.4:
                 continue
 
             xc, yc, w, h, theta_rad = obb.xywhr[0].tolist()
-            self.node.get_logger().info(f"OBB raw data: {obb}")
+            #self.node.get_logger().info(f"OBB raw data: {obb}")
             theta_deg = math.degrees(theta_rad)
 
             obj_depth_m, obj_height_m = self.get_depth(self.depth_frame, xc, yc, w, h)
-            self.node.get_logger().info(f"{obj_depth_m} {obj_height_m}")
+            #self.node.get_logger().info(f"{obj_depth_m} {obj_height_m}")
 
-            self.node.get_logger().info(f"Bounding Box {i}: center= ({xc},{yc}), w={w}, h={h}, angle={theta_deg:.1f}°")
+            #self.node.get_logger().info(f"Bounding Box {i}: center= ({xc},{yc}), w={w}, h={h}, angle={theta_deg:.1f}°")
             cls_id = int(obb.cls[0])
             class_name = self.model.names[cls_id]
 
@@ -155,14 +206,21 @@ class YoloDetector():
                 'pose': aPose,
                 'act_id': None
             }
+
+            if self.debug:
+                self.log_item("FRAME DET", item)
            
             detection.append(item)
             
         # Publish results
         self.pub_overlay.publish(self.bridge.cv2_to_imgmsg(overlay, 'bgr8'))
-        cv2.imshow("overlay", overlay)
+        if self.debug:
+            cv2.imshow("overlay", overlay)
+            debug_bgr = cv2.merge([mask, mask, mask])
+            cv2.imshow("mask", debug_bgr)
+            
         cv2.waitKey(1)
-        # append detections to buffer
+        #append detections to buffer
         self.buffer.append(detection)
         self.num_frames += 1
     
@@ -249,6 +307,11 @@ class YoloDetector():
 
         for scan_frame in self.buffer:
             scan_items.extend(scan_frame)
+        if self.debug:
+            self.node.get_logger().info(
+                f"update_objects: total frames={len(self.buffer)}, "
+                f"total items={len(scan_items)}"
+            )
 
         if not scan_items:
             return False
@@ -257,6 +320,16 @@ class YoloDetector():
                                    pos_thresh=0.03,
                                    size_thresh=0.02,
                                    sort_by_depth=True)
+        
+        if self.debug:
+            self.node.get_logger().info(
+                f"group_scan_items -> {len(scan_groups)} groups"
+            )
+            for gi, g in enumerate(scan_groups):
+                self.node.get_logger().info(
+                    f"  Group {gi}: class={g[0]['yolo_id']}, "
+                    f"type={g[0]['type']}, members={len(g)}"
+                )
         # Now compute final median representatives
         for group in scan_groups:
             final_est = self.average_group(group)
@@ -264,6 +337,11 @@ class YoloDetector():
                 'object' if final_est['size'][2] > 0.02 else 'target'
             )
             self.final_detections.append(final_est)
+        
+        if self.debug:
+            self.node.get_logger().info("Final detections after grouping & typing:")
+            for i, obj in enumerate(self.final_detections):
+                self.log_item(f"FINAL[{i}]", obj)
 
         # Assign act_id after grouping
         self.assign_act_ids()
