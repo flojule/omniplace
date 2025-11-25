@@ -12,12 +12,6 @@
     <include file="$(find-pkg-share OmniPlace)/launch/pickplace.launch.xml">
     </include>
 -->
-
-    <node pkg="OmniPlace" exec = "callibration_node" />
-
-    <node pkg="OmniPlace" exec="grasp_node">
-        <param name="weights_file" value="$(var weights_file)" />
-    </node>
     
     <!--start real sense camera node-->
     <include file="$(find-pkg-share realsense2_camera)/launch/rs_launch.py">
@@ -35,5 +29,11 @@
         <arg name="rgb_height" value="480"/>
         <arg name="rgb_fps"    value="30"/>
     </include>
+
+     <node pkg="OmniPlace" exec = "callibration_node" />
+
+    <node pkg="OmniPlace" exec="grasp_node">
+        <param name="weights_file" value="$(var weights_file)" />
+    </node>
 
 </launch>

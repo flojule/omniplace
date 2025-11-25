@@ -13,6 +13,9 @@ from geometry_msgs.msg import PoseStamped
 from tf2_ros import Buffer, TransformListener, TransformException
 from tf2_geometry_msgs import do_transform_pose
 from rclpy.duration import Duration
+import time
+import tf_transformations
+
 
 
 class YOLO_STATE(Enum):
@@ -70,8 +73,10 @@ class YoloDetector():
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self.node, spin_thread=True)
 
-        self.world_frame = 'robot_base'
+        self.robot_frame = 'robot_base'
         self.camera_frame = 'camera'    
+        self.static_cam_to_robot = None
+
 
     def log_item(self, prefix: str, item: dict):
         """Log a single detection"""
@@ -205,13 +210,12 @@ class YoloDetector():
 
             #TODO: intergate with camera calibration to convert camera coords to world coords
 
-            aPose_robot_base = self._to_frame(aPose_cam, self.world_frame)
+            aPose_cam.header.frame_id = self.camera_frame
+            aPose_robot_base = self.camera_to_robot_pose(aPose_cam)
+            
             if aPose_robot_base is None:
             # fall back to camera frame if TF not yet available
                 aPose_robot_base = aPose_cam
-            else:
-            # ensure header is correct downstream
-                aPose_robot_base.header.frame_id = self.world_frame
 
             # convert width and height to meters from pixels
             rw = w * obj_depth_m/fx
@@ -222,7 +226,7 @@ class YoloDetector():
                 'yolo_id': class_name,
                 'size': (rw, rh, obj_height_m),
                 'type': None,
-                'pose': aPose,
+                'pose': aPose_robot_base,
                 'act_id': None
             }
 
@@ -551,18 +555,77 @@ class YoloDetector():
         simple_groups = [g['members'] for g in groups]
         return simple_groups
     
-    def _to_frame(self, pose_stamped: PoseStamped, target_frame: str):
-        try:
-            transfromation = self.tf_buffer.lookup_transform(
-                target_frame,
-                pose_stamped.header.frame_id,
-                rclpy.time.Time(),  
-                timeout=Duration(seconds=1.0)
-            )
-            pose_transfromed = do_transform_pose(pose_stamped, transfromation)
-            return pose_transfromed
-        except TransformException as ex:
-            self.node.get_logger().warn("TF transform failed")
+    def camera_to_robot_pose(self, pose_cam: PoseStamped) -> PoseStamped | None:
+        """
+        Convert a PoseStamped from camera frame to robot_base frame,
+        using the stored calibration transform.
+        """
+        if self.static_cam_to_robot is None:
             return None
 
+        pose_cam.header.frame_id = self.static_cam_to_robot.child_frame_id
+        pose_robot = do_transform_pose(pose_cam, self.static_cam_to_robot)
+        return pose_robot
 
+
+    def calibrate_camera_to_robot(self) -> bool:
+        """
+        Do calibration ONE TIME:
+        - read the latest TF: robot_base <- camera
+        - store it in self.static_cam_to_robot
+        """
+        self.node.get_logger().info("[calib] waiting for TF robot_base <- camera")
+
+        # wait up to 5 seconds for a valid transform
+        timeout_sec = 20.0
+        start = time.time()
+
+        while time.time() - start < timeout_sec:
+            try:
+                tf_msg = self.tf_buffer.lookup_transform(
+                    self.robot_frame,      # target: robot_base
+                    self.camera_frame,     # source: camera
+                    rclpy.time.Time(),     # time = 0 -> latest
+                    timeout=Duration(seconds=0.5)
+                )
+
+
+                # success: store and return
+                self.static_cam_to_robot = tf_msg
+
+                self.node.get_logger().info(
+                    "[calib] success. Translation = ")
+                ### for printing the transform
+                
+                tx = tf_msg.transform.translation.x
+                ty = tf_msg.transform.translation.y
+                tz = tf_msg.transform.translation.z
+
+                q = [
+                tf_msg.transform.rotation.x,
+                tf_msg.transform.rotation.y,
+                tf_msg.transform.rotation.z,
+                tf_msg.transform.rotation.w,
+                ]
+                T = tf_transformations.quaternion_matrix(q)
+                R = T[0:3, 0:3]
+                self.node.get_logger().info(
+                "Static transform (robot_base <- camera):\n"
+                f"  t = ({tx:.4f}, {ty:.4f}, {tz:.4f})\n"
+                f"  R =\n"
+                f"    [{R[0,0]: .4f}  {R[0,1]: .4f}  {R[0,2]: .4f}]\n"
+                f"    [{R[1,0]: .4f}  {R[1,1]: .4f}  {R[1,2]: .4f}]\n"
+                f"    [{R[2,0]: .4f}  {R[2,1]: .4f}  {R[2,2]: .4f}]"
+                )
+                return True
+
+            except TransformException as ex:
+                # just try again until timeout
+                self.node.get_logger().warn(f"[calib] TF not ready yet: {ex}")
+                time.sleep(0.1)
+
+        # if we exit the loop, we failed
+        self.node.get_logger().error("[calib] FAILED: no valid TF robot_base <- camera within timeout")
+        return False
+
+   

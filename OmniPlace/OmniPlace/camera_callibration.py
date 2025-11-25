@@ -111,9 +111,10 @@ class CameraCalibration(Node):
         # Convert rotation matrix → quaternion
         quat = tf_transformations.quaternion_from_matrix(T_aruco_cam)
 
+        time_stamp = self.get_clock().now().to_msg()
         # TF for aruco → camera
         t_aruco_camera = TransformStamped()
-        t_aruco_camera.header.stamp = self.get_clock().now().to_msg()
+        t_aruco_camera.header.stamp = time_stamp
         t_aruco_camera.header.frame_id = 'aruco'
         t_aruco_camera.child_frame_id = 'camera'
 
@@ -130,7 +131,7 @@ class CameraCalibration(Node):
 
         # TF for aruco → robot base
         t_aruco_robot = TransformStamped()
-        t_aruco_robot.header.stamp = self.get_clock().now().to_msg()
+        t_aruco_robot.header.stamp = time_stamp
         t_aruco_robot.header.frame_id = 'aruco'
         t_aruco_robot.child_frame_id = 'robot_base'
 

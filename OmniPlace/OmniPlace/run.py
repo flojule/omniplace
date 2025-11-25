@@ -4,6 +4,7 @@ from rclpy.node import Node
 from OmniPlace.yolo import YoloDetector, YOLO_STATE
 from OmniPlace.planning_scene import PlanningScene
 from OmniPlace.Interface import MotionPlanningInterface
+from OmniPlace.camera_callibration import CameraCalibration
 from std_srvs.srv import Trigger
 class GraspObject(Node):
 
@@ -17,9 +18,25 @@ class GraspObject(Node):
         #self.mpi = MotionPlanningInterface(self)
 
         #self.planning_scene = PlanningScene(self)
-
+        self.init_callibration = self.create_service(Trigger, 'init_calibration', self.init_calibration_cb)
         self.init_scan_srv = self.create_service(Trigger, 'init', self.init_cb)
         self.pick_srv = self.create_service(Trigger, 'pick', self.pick_cb)
+
+
+
+    def init_calibration_cb(self, request, response):
+        self.get_logger().info('Starting one-time camera calibration...')
+        success = self.yolo.calibrate_camera_to_robot()
+
+        if success:
+            response.success = True
+            response.message = 'Calibration OK (camera -> robot).'
+        else:
+            response.success = False
+            response.message = 'Calibration FAILED. Check TF / CameraCalibration node.'
+
+        return response
+
     
     def init_cb(self, request, response):
         self.get_logger().info('Initialization ...')
