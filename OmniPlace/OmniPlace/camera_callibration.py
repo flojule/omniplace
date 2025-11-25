@@ -94,7 +94,7 @@ class CameraCalibration(Node):
         cv2.aruco.drawDetectedMarkers(img, [corners[idx]])
         cv2.drawFrameAxes(img, self.K, self.D, rvec, tvec, self.marker_len * 0.5)
         self.pub.publish(self.bridge.cv2_to_imgmsg(img, 'bgr8'))
-        self.get_logger().info(f'pose OK. t={tvec.flatten().round(3).tolist()}')
+        #self.get_logger().info(f'pose OK. t={tvec.flatten().round(3).tolist()}')
 
         cv2.imshow('Image Display Window', img)
         cv2.waitKey(1)
@@ -102,7 +102,7 @@ class CameraCalibration(Node):
         # Convert rvec → rotation matrix
         R, _ = cv2.Rodrigues(rvec)
 
-        self.get_logger().info(f'\nRotation matrix R =\n{R.round(3)}')
+        #self.get_logger().info(f'\nRotation matrix R =\n{R.round(3)}')
 
         T_aruco_cam = np.eye(4)
         T_aruco_cam[0:3, 0:3] = R

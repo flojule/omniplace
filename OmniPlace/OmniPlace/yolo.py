@@ -62,7 +62,7 @@ class YoloDetector():
             Image, 'yolo/overlay', 10)
         self.depth_frame = None
         self.num_frames = 0
-        self.yolo_state = YOLO_STATE.SCAN
+        self.yolo_state = YOLO_STATE.IDLE
 
         self.min_area = 1000
         self.prev_mask: np.ndarray | None = None
