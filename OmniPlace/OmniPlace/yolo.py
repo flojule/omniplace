@@ -65,7 +65,7 @@ class YoloDetector():
             Image, 'yolo/overlay', 10)
         self.depth_frame = None
         self.num_frames = 0
-        self.yolo_state = YOLO_STATE.IDLE
+        self.yolo_state = YOLO_STATE.SCAN
 
         self.min_area = 1000
         self.prev_mask: np.ndarray | None = None
@@ -134,11 +134,11 @@ class YoloDetector():
         #self.node.get_logger().info(f"{self.yolo_state}")
         if self.yolo_state != YOLO_STATE.SCAN:
             return
-        if self.num_frames >= 60:
-            self.num_frames = 0
-            self.update_objects()
-            self.yolo_state = YOLO_STATE.SCAN_COMPLETE
-            return
+        # if self.num_frames >= 60:
+        #     self.num_frames = 0
+        #     self.update_objects()
+        #     self.yolo_state = YOLO_STATE.SCAN_COMPLETE
+        #     return
         
         img = self.bridge.imgmsg_to_cv2(msg, "bgr8")
         mask = self.apply_mask(img)
@@ -244,8 +244,8 @@ class YoloDetector():
             
         cv2.waitKey(1)
         #append detections to buffer
-        self.buffer.append(detection)
-        self.num_frames += 1
+        # self.buffer.append(detection)
+        # self.num_frames += 1
     
     def get_depth(self, depth_matrix, x, y, w, h):
         """
@@ -555,7 +555,7 @@ class YoloDetector():
         simple_groups = [g['members'] for g in groups]
         return simple_groups
     
-    def camera_to_robot_pose(self, pose_cam: PoseStamped) -> PoseStamped | None:
+    def camera_to_robot_pose(self, pose_cam: PoseStamped):
         """
         Convert a PoseStamped from camera frame to robot_base frame,
         using the stored calibration transform.
@@ -563,9 +563,17 @@ class YoloDetector():
         if self.static_cam_to_robot is None:
             return None
 
-        pose_cam.header.frame_id = self.static_cam_to_robot.child_frame_id
-        pose_robot = do_transform_pose(pose_cam, self.static_cam_to_robot)
-        return pose_robot
+        pose_in = deepcopy(pose_cam)
+        pose_in.header.frame_id = self.camera_frame  # 'camera'
+
+        # do_transform_pose expects a Pose (not PoseStamped)
+        pose_out = do_transform_pose(pose_in.pose, self.static_cam_to_robot)
+
+        out = PoseStamped()
+        out.header = pose_in.header
+        out.header.frame_id = self.robot_frame       # 'robot_base'
+        out.pose = pose_out
+        return out
 
 
     def calibrate_camera_to_robot(self) -> bool:
