@@ -574,7 +574,7 @@ class YoloDetector():
         - read the latest TF: robot_base <- camera
         - store it in self.static_cam_to_robot
         """
-        self.node.get_logger().info("[calib] waiting for TF robot_base <- camera")
+        self.node.get_logger().info("[calib] waiting for TF robot_base to camera")
 
         # wait up to 5 seconds for a valid transform
         timeout_sec = 20.0
@@ -594,9 +594,9 @@ class YoloDetector():
                 self.static_cam_to_robot = tf_msg
 
                 self.node.get_logger().info(
-                    "[calib] success. Translation = ")
+                    "calib success")
                 ### for printing the transform
-                
+
                 tx = tf_msg.transform.translation.x
                 ty = tf_msg.transform.translation.y
                 tz = tf_msg.transform.translation.z
@@ -610,7 +610,7 @@ class YoloDetector():
                 T = tf_transformations.quaternion_matrix(q)
                 R = T[0:3, 0:3]
                 self.node.get_logger().info(
-                "Static transform (robot_base <- camera):\n"
+                "Static transform (robot_base to camera):\n"
                 f"  t = ({tx:.4f}, {ty:.4f}, {tz:.4f})\n"
                 f"  R =\n"
                 f"    [{R[0,0]: .4f}  {R[0,1]: .4f}  {R[0,2]: .4f}]\n"
@@ -621,7 +621,7 @@ class YoloDetector():
 
             except TransformException as ex:
                 # just try again until timeout
-                self.node.get_logger().warn(f"[calib] TF not ready yet: {ex}")
+                self.node.get_logger().warn(f"calib TF not ready yet: {ex}")
                 time.sleep(0.1)
 
         # if we exit the loop, we failed
