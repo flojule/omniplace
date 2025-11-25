@@ -13,6 +13,8 @@
     </include>
 -->
 
+    <node pkg="OmniPlace" exec = "callibration_node" />
+
     <node pkg="OmniPlace" exec="grasp_node">
         <param name="weights_file" value="$(var weights_file)" />
     </node>

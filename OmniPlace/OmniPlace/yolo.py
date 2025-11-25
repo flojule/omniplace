@@ -9,6 +9,11 @@ from OmniPlace.actual_pose import actual_pose
 from copy import deepcopy
 import rclpy
 import cv2
+from geometry_msgs.msg import PoseStamped
+from tf2_ros import Buffer, TransformListener, TransformException
+from tf2_geometry_msgs import do_transform_pose
+from rclpy.duration import Duration
+
 
 class YOLO_STATE(Enum):
     SCAN = auto()
@@ -56,7 +61,14 @@ class YoloDetector():
             Image, 'yolo/overlay', 10)
         self.depth_frame = None
         self.num_frames = 0
-        self.yolo_state = YOLO_STATE.SCAN
+        self.yolo_state = YOLO_STATE.IDLE
+
+        self.tf_buffer = Buffer()
+        self.tf_listener = TransformListener(self.tf_buffer, self.node, spin_thread=True)
+
+        self.world_frame = 'robot_base'
+        self.camera_frame = 'camera'    
+
     
     def camera_info_cb(self, msg):
         self.camera_info = msg
@@ -68,13 +80,13 @@ class YoloDetector():
 
     def callback(self, msg):
         #self.node.get_logger().info(f"{self.yolo_state}")
-        if self.yolo_state != YOLO_STATE.SCAN:
-            return
-        if self.num_frames >= 60:
-            self.num_frames = 0
-            self.update_objects()
-            self.yolo_state = YOLO_STATE.SCAN_COMPLETE
-            return
+        # if self.yolo_state != YOLO_STATE.SCAN:
+        #     return
+        # if self.num_frames >= 60:
+        #     self.num_frames = 0
+        #     self.update_objects()
+        #     self.yolo_state = YOLO_STATE.SCAN_COMPLETE
+        #     return
         
         img = self.bridge.imgmsg_to_cv2(msg, "bgr8")
         results = self.model(img)
@@ -138,10 +150,18 @@ class YoloDetector():
             cy = self.camera_info.k[5]
 
             # get object pose in camera frame
-            aPose = actual_pose(xc, yc, theta_rad, obj_depth_m,
+            aPose_cam = actual_pose(xc, yc, theta_rad, obj_depth_m,
                                 obj_height_m, cx, cy, fx, fy, 'camera_tf')
 
             #TODO: intergate with camera calibration to convert camera coords to world coords
+
+            aPose_robot_base = self._to_frame(aPose_cam, self.world_frame)
+            if aPose_robot_base is None:
+            # fall back to camera frame if TF not yet available
+                aPose_robot_base = aPose_cam
+            else:
+            # ensure header is correct downstream
+                aPose_robot_base.header.frame_id = self.world_frame
 
             # convert width and height to meters from pixels
             rw = w * obj_depth_m/fx
@@ -152,7 +172,7 @@ class YoloDetector():
                 'yolo_id': class_name,
                 'size': (rw, rh, obj_height_m),
                 'type': None,
-                'pose': aPose,
+                'pose': aPose_robot_base,
                 'act_id': None
             }
            
@@ -163,8 +183,8 @@ class YoloDetector():
         cv2.imshow("overlay", overlay)
         cv2.waitKey(1)
         # append detections to buffer
-        self.buffer.append(detection)
-        self.num_frames += 1
+        #self.buffer.append(detection)
+        #self.num_frames += 1
     
     def get_depth(self, depth_matrix, x, y, w, h):
         """
@@ -453,6 +473,23 @@ class YoloDetector():
         # convert groups to nested list
         simple_groups = [g['members'] for g in groups]
         return simple_groups
+    
+
+    def _to_frame(self, pose_stamped: PoseStamped, target_frame: str):
+
+        try:
+            transfromation = self.tf_buffer.lookup_transform(
+                target_frame,
+                pose_stamped.header.frame_id,
+                rclpy.time.Time(),  
+                timeout=Duration(seconds=1.0)
+            )
+            pose_transfromed = do_transform_pose(pose_stamped, transfromation)
+            return pose_transfromed
+        except TransformException as ex:
+            self.node.get_logger().warn("TF transform failed")
+            return None
+
 
 
 
