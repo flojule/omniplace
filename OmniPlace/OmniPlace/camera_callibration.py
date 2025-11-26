@@ -76,10 +76,10 @@ class CameraCalibration(Node):
         self.pub.publish(self.bridge.cv2_to_imgmsg(img, 'bgr8'))
 
         self.counter += 1
-        if self.counter % 30 == 0:
-            self.get_logger().info(
-                f"ids={[] if ids is None else ids.flatten().tolist()}"
-            )
+        # if self.counter % 30 == 0:
+        #     self.get_logger().info(
+        #         f"ids={[] if ids is None else ids.flatten().tolist()}"
+        #     )
 
         idx = 0
         pts = corners[idx].reshape(4, 2).astype(np.float32)

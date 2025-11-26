@@ -25,7 +25,7 @@ class YOLO_STATE(Enum):
 
 class YoloDetector():
 
-    def __init__(self, node: Node):
+    def __init__(self, node: Node, callback_group=None):
         self.node = node
         self.bridge = CvBridge()
         self.debug = True
@@ -48,14 +48,14 @@ class YoloDetector():
 
         self.sub = self.node.create_subscription(Image, 
                                             '/camera/camera/color/image_raw',
-                                            self.callback, 10)
+                                            self.callback, 10, callback_group=callback_group)
 
         self.camera_info_sub = self.node.create_subscription(CameraInfo, 
                                                         '/camera/camera/color/camera_info',
-                                                        self.camera_info_cb, 10)
+                                                        self.camera_info_cb, 10, callback_group=callback_group)
         self.depth_sub = self.node.create_subscription(
             Image, '/camera/camera/aligned_depth_to_color/image_raw',
-            self.depth_cb, 10
+            self.depth_cb, 10, callback_group=callback_group
         )
         self.camera_info = None
         self.buffer = []
@@ -65,7 +65,7 @@ class YoloDetector():
             Image, 'yolo/overlay', 10)
         self.depth_frame = None
         self.num_frames = 0
-        self.yolo_state = YOLO_STATE.SCAN
+        self.yolo_state = YOLO_STATE.IDLE
 
         self.min_area = 1000
         self.prev_mask: np.ndarray | None = None
@@ -134,11 +134,11 @@ class YoloDetector():
         #self.node.get_logger().info(f"{self.yolo_state}")
         if self.yolo_state != YOLO_STATE.SCAN:
             return
-        # if self.num_frames >= 60:
-        #     self.num_frames = 0
-        #     self.update_objects()
-        #     self.yolo_state = YOLO_STATE.SCAN_COMPLETE
-        #     return
+        if self.num_frames >= 60:
+            self.num_frames = 0
+            self.update_objects()
+            self.yolo_state = YOLO_STATE.SCAN_COMPLETE
+            return
         
         img = self.bridge.imgmsg_to_cv2(msg, "bgr8")
         mask = self.apply_mask(img)
@@ -244,8 +244,8 @@ class YoloDetector():
             
         cv2.waitKey(1)
         #append detections to buffer
-        # self.buffer.append(detection)
-        # self.num_frames += 1
+        self.buffer.append(detection)
+        self.num_frames += 1
     
     def get_depth(self, depth_matrix, x, y, w, h):
         """

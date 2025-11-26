@@ -1,11 +1,12 @@
 """Integration Script"""
 import rclpy
 from rclpy.node import Node
-from OmniPlace.yolo import YoloDetector, YOLO_STATE
-from OmniPlace.planning_scene import PlanningScene
-from OmniPlace.Interface import MotionPlanningInterface
-from OmniPlace.camera_callibration import CameraCalibration
 from std_srvs.srv import Trigger
+
+from OmniPlace.yolo import YOLO_STATE, YoloDetector
+from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
+
+
 class GraspObject(Node):
 
     def __init__(self):
@@ -13,14 +14,17 @@ class GraspObject(Node):
         self.objects = []
         self.targets = []
 
-        self.yolo = YoloDetector(self)
+        self.srv_group = MutuallyExclusiveCallbackGroup()
+        self.yolo_group = MutuallyExclusiveCallbackGroup()
+
+        self.yolo = YoloDetector(self, callback_group=self.yolo_group)
 
         #self.mpi = MotionPlanningInterface(self)
 
         #self.planning_scene = PlanningScene(self)
-        self.init_callibration = self.create_service(Trigger, 'init_calibration', self.init_calibration_cb)
-        self.init_scan_srv = self.create_service(Trigger, 'init', self.init_cb)
-        self.pick_srv = self.create_service(Trigger, 'pick', self.pick_cb)
+        self.init_callibration = self.create_service(Trigger, 'init_calibration', self.init_calibration_cb, callback_group=self.srv_group)
+        self.init_scan_srv = self.create_service(Trigger, 'init', self.init_cb, callback_group=self.srv_group)
+        self.pick_srv = self.create_service(Trigger, 'pick', self.pick_cb, callback_group=self.srv_group)
 
 
 
@@ -84,7 +88,7 @@ class GraspObject(Node):
         success = await self.execute_task(matched, target)
 
         response.success = success
-        response.message = f'Pick and place done'
+        response.message = 'Pick and place done'
         # pop the first target
         self.objects.pop(0)
         self.targets.pop(0)
