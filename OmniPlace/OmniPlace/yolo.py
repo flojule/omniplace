@@ -67,7 +67,7 @@ class YoloDetector():
         self.num_frames = 0
         self.yolo_state = YOLO_STATE.IDLE
 
-        self.min_area = 1000
+        self.min_area = 200
         self.prev_mask: np.ndarray | None = None
 
         self.tf_buffer = Buffer()
@@ -166,7 +166,7 @@ class YoloDetector():
         for i, obb in enumerate(obb_list):
             conf = float(obb.conf[0])
 
-            if conf < 0.4:
+            if conf < 0.2:
                 continue
 
             xc, yc, w, h, theta_rad = obb.xywhr[0].tolist()

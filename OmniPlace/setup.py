@@ -18,7 +18,8 @@ setup(
         ]),
         ('share/' + package_name + '/launch', [
             'launch/yolo.launch.xml',
-            'launch/pickplace.launch.xml'
+            'launch/pickplace.launch.xml',
+            'launch/robot.launch.xml'
         ]),
     ],
     install_requires=["setuptools"],

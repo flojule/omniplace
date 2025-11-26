@@ -4,7 +4,11 @@ from rclpy.node import Node
 from std_srvs.srv import Trigger
 
 from OmniPlace.yolo import YOLO_STATE, YoloDetector
+from OmniPlace.Interface import MotionPlanningInterface
+from OmniPlace.planning_scene import PlanningScene
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
+from rclpy.action import ActionClient
+from moveit_msgs.action import MoveGroup
 
 
 class GraspObject(Node):
@@ -19,9 +23,15 @@ class GraspObject(Node):
 
         self.yolo = YoloDetector(self, callback_group=self.yolo_group)
 
-        #self.mpi = MotionPlanningInterface(self)
+        client = ActionClient(self, MoveGroup, '/move_action')
 
-        #self.planning_scene = PlanningScene(self)
+        while not client.wait_for_server(timeout_sec=1.0):
+            self.get_logger().warn("move_action not ready... retrying...")
+
+        self.get_logger().info("move_action READY. Now creating MPI...")
+        self.mpi = MotionPlanningInterface(self)
+
+        self.planning_scene = PlanningScene(self)
         self.init_callibration = self.create_service(Trigger, 'init_calibration', self.init_calibration_cb, callback_group=self.srv_group)
         self.init_scan_srv = self.create_service(Trigger, 'init', self.init_cb, callback_group=self.srv_group)
         self.pick_srv = self.create_service(Trigger, 'pick', self.pick_cb, callback_group=self.srv_group)
@@ -79,10 +89,27 @@ class GraspObject(Node):
         # Fresh scan before every pick
         self.init_cb(Trigger.Request(), Trigger.Response())
 
-        # Lookup object in list of objects
-        matched = self.objects[0]
-        # Find target corresponding to object
-        target = self.find_target(matched)
+        # # Lookup object in list of objects
+        # matched = self.objects[0]
+        # # Find target corresponding to object
+        # target = self.find_target(matched)
+
+        matched = None
+        target = None
+
+        for obj in self.objects:
+            tgt = self.find_target(obj)
+            if tgt is not None:
+                matched = obj
+                target = tgt
+                break
+
+        if matched is None:
+            self.get_logger().error("No objects match any targets!")
+            response.success = False
+            response.message = "No matching target found"
+            return response
+
 
         # Execute pick and place
         success = await self.execute_task(matched, target)
@@ -111,7 +138,7 @@ class GraspObject(Node):
                        'fer_joint7': 0.785}
 
         object_pose = obj['pose'].pose
-        object_pose.position.z = object_pose.position.z + obj['height']/2 + 0.2
+        object_pose.position.z = object_pose.position.z + obj['size'][2]/2 + 0.2
         grasp_object_pose = object_pose
         grasp_object_pose.position.z = object_pose.position.z
         target_pose = target['pose'].pose
@@ -121,15 +148,15 @@ class GraspObject(Node):
         await self.mpi.open_gripper()
         await self.mpi.robot_state.end_effector_pose()
         await self.mpi.plan_cartesian_path(grasp_object_pose, execute=True)
-        self.mpi.scene.attach_object(f"object_{obj['yolo_id']}_{obj['act_id']}")
+        #self.mpi.scene.attach_object(f"object_{obj['yolo_id']}_{obj['act_id']}")
         await self.mpi.close_gripper()
 
         self.get_logger().info('moving to target pose')
-        await self.mpi.plan_path_pose(target_pose, execute=True)
+        await self.mpi.plan_cartesian_path(target_pose, execute=True)
         await self.mpi.open_gripper()
 
         self.get_logger().info('detaching object')
-        self.mpi.scene.detach_object(f"object_{obj['yolo_id']}_{obj['act_id']}")
+        #self.mpi.scene.detach_object(f"object_{obj['yolo_id']}_{obj['act_id']}")
         self.get_logger().info('object detached')
 
         self.get_logger().info('moving to home pose')
