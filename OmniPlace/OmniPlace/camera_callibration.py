@@ -42,11 +42,11 @@ class CameraCalibration(Node):
             np.float32,
         )
 
-        self.marker_robot_xdist = 0.0
-        self.marker_robot_ydist = 22.2
+        self.marker_robot_xdist = -0.35
+        self.marker_robot_ydist = 0.0
         self.marker_robot_zdist = 0.0
         self.R_marker_robot = np.array(
-            [[0, 1, 0], [-1, 0, 0], [0, 0, 1]]
+            [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
         ) 
 
         self.br = TransformBroadcaster(self)
@@ -100,13 +100,48 @@ class CameraCalibration(Node):
         cv2.waitKey(1)
 
         # Convert rvec → rotation matrix
-        R, _ = cv2.Rodrigues(rvec)
+        R_cam_aruco, _ = cv2.Rodrigues(rvec)
+        t_cam_aruco = tvec.reshape(3, 1) 
+
+        R_aruco_cam = R_cam_aruco.T
+        t_aruco_cam = -R_aruco_cam @ t_cam_aruco 
 
         #self.get_logger().info(f'\nRotation matrix R =\n{R.round(3)}')
+        ########  for debugging
+
+        # self.get_logger().info(
+        # "Forward transform (camera -> aruco):\n"
+        # "R_cam_aruco =\n"
+        # f"  [{R_cam_aruco[0,0]: .4f}  {R_cam_aruco[0,1]: .4f}  {R_cam_aruco[0,2]: .4f}]\n"
+        # f"  [{R_cam_aruco[1,0]: .4f}  {R_cam_aruco[1,1]: .4f}  {R_cam_aruco[1,2]: .4f}]\n"
+        # f"  [{R_cam_aruco[2,0]: .4f}  {R_cam_aruco[2,1]: .4f}  {R_cam_aruco[2,2]: .4f}]"
+        # )
+
+        # self.get_logger().info(
+        # "t_cam_aruco =\n"
+        # f"  [{t_cam_aruco[0,0]: .6f}]\n"
+        # f"  [{t_cam_aruco[1,0]: .6f}]\n"
+        # f"  [{t_cam_aruco[2,0]: .6f}]"
+        # )
+
+        # self.get_logger().info(
+        #     "Inverse transform (aruco -> camera):\n"
+        #     "R_aruco_cam =\n"
+        #     f"  [{R_aruco_cam[0,0]: .4f}  {R_aruco_cam[0,1]: .4f}  {R_aruco_cam[0,2]: .4f}]\n"
+        #     f"  [{R_aruco_cam[1,0]: .4f}  {R_aruco_cam[1,1]: .4f}  {R_aruco_cam[1,2]: .4f}]\n"
+        #     f"  [{R_aruco_cam[2,0]: .4f}  {R_aruco_cam[2,1]: .4f}  {R_aruco_cam[2,2]: .4f}]"
+        # )
+
+        # self.get_logger().info(
+        #     "t_aruco_cam =\n"
+        #     f"  [{t_aruco_cam[0,0]: .6f}]\n"
+        #     f"  [{t_aruco_cam[1,0]: .6f}]\n"
+        #     f"  [{t_aruco_cam[2,0]: .6f}]"
+        #  )        
 
         T_aruco_cam = np.eye(4)
-        T_aruco_cam[0:3, 0:3] = R
-        T_aruco_cam[0:3, 3] = tvec.flatten()
+        T_aruco_cam[:3, :3] = R_aruco_cam
+        T_aruco_cam[:3, 3] = t_aruco_cam.flatten()
 
         # Convert rotation matrix → quaternion
         quat = tf_transformations.quaternion_from_matrix(T_aruco_cam)
