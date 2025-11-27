@@ -87,40 +87,35 @@ class GraspObject(Node):
         return response
     
     async def pick_cb(self, request, response):
-        # Fresh scan before every pick
+        # Fresh scan before every pick session
         self.init_cb(Trigger.Request(), Trigger.Response())
 
-        # # Lookup object in list of objects
-        # matched = self.objects[0]
-        # # Find target corresponding to object
-        # target = self.find_target(matched)
-
-        matched = None
-        target = None
-
-        for obj in self.objects:
-            tgt = self.find_target(obj)
-            if tgt is not None:
-                matched = obj
-                target = tgt
-                break
-
-        if matched is None:
-            self.get_logger().error("No objects match any targets!")
+        if not self.objects or not self.targets:
+            self.get_logger().error("No detections found!")
             response.success = False
-            response.message = "No matching target found"
+            response.message = "No objects/targets detected"
             return response
 
+        success_count = 0
+        for obj in self.objects[:]:  # copy since we’ll modify list
+            tgt = self.find_target(obj)
+            if tgt is None:
+                continue
 
-        # Execute pick and place
-        success = await self.execute_task(matched, target)
+            self.get_logger().info(f"Picking {obj['yolo_id']} → placing to target")
+            ok = await self.execute_task(obj, tgt)
+            if ok:
+                success_count += 1
+                self.objects.remove(obj)
+                self.targets.remove(tgt)
+            else:
+                self.get_logger().warn(f"Failed to pick {obj['yolo_id']}")
 
-        response.success = success
-        response.message = 'Pick and place done'
-        # pop the first target
-        self.objects.pop(0)
-        self.targets.pop(0)
+        response.success = success_count > 0
+        response.message = f"Completed {success_count} pick-and-place cycles"
         return response
+       
+
 
     def find_target(self, obj):
         for tgt in self.targets:
