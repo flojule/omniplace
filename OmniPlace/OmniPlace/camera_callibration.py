@@ -150,8 +150,8 @@ class CameraCalibration(Node):
         # TF for aruco → camera
         t_aruco_camera = TransformStamped()
         t_aruco_camera.header.stamp = time_stamp
-        t_aruco_camera.header.frame_id = 'aruco'
-        t_aruco_camera.child_frame_id = 'camera'
+        t_aruco_camera.header.frame_id = 'camera'
+        t_aruco_camera.child_frame_id = 'aruco'
 
         t_aruco_camera.transform.translation.x = float(tvec[0])
         t_aruco_camera.transform.translation.y = float(tvec[1])

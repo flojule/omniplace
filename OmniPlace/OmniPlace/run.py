@@ -138,9 +138,10 @@ class GraspObject(Node):
                        'fer_joint7': 0.785}
 
         object_pose = obj['pose'].pose
-        object_pose.position.z = object_pose.position.z + obj['size'][2]/2 + 0.2
+        
         grasp_object_pose = object_pose
-        grasp_object_pose.position.z = object_pose.position.z
+        #grasp_object_pose.position.z = object_pose.position.z
+        object_pose.position.z = object_pose.position.z + obj['size'][2]/2 + 0.2
         target_pose = target['pose'].pose
         # move robot directly over object
         await self.mpi.plan_path_pose(object_pose, execute=True)
