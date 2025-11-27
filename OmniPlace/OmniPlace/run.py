@@ -9,6 +9,7 @@ from OmniPlace.planning_scene import PlanningScene
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.action import ActionClient
 from moveit_msgs.action import MoveGroup
+from copy import deepcopy
 
 
 class GraspObject(Node):
@@ -139,9 +140,10 @@ class GraspObject(Node):
 
         object_pose = obj['pose'].pose
         
-        grasp_object_pose = object_pose
-        #grasp_object_pose.position.z = object_pose.position.z
+        object_pose = obj['pose'].pose
+        grasp_object_pose = deepcopy(object_pose)  
         object_pose.position.z = object_pose.position.z + obj['size'][2]/2 + 0.2
+
         target_pose = target['pose'].pose
         # move robot directly over object
         await self.mpi.plan_path_pose(object_pose, execute=True)
@@ -149,8 +151,12 @@ class GraspObject(Node):
         await self.mpi.open_gripper()
         await self.mpi.robot_state.end_effector_pose()
         await self.mpi.plan_cartesian_path(grasp_object_pose, execute=True)
+        
         #self.mpi.scene.attach_object(f"object_{obj['yolo_id']}_{obj['act_id']}")
         await self.mpi.close_gripper()
+
+        await self.mpi.robot_state.end_effector_pose()
+        await self.mpi.plan_path_joint(home_config, execute=True)
 
         self.get_logger().info('moving to target pose')
         await self.mpi.plan_cartesian_path(target_pose, execute=True)
