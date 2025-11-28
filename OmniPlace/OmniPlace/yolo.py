@@ -15,8 +15,15 @@ from tf2_geometry_msgs import do_transform_pose
 from rclpy.duration import Duration
 import time
 import tf_transformations
+from visualization_msgs.msg import Marker, MarkerArray
 
-
+MESH_PATHS = {
+    "square":    "package://OmniPlace/meshes/square.stl",
+    "rectangle": "package://OmniPlace/meshes/Rectangle.stl",
+    "circle":    "package://OmniPlace/meshes/Cylinder.stl",
+    "triangle":  "package://OmniPlace/meshes/triangle.stl",
+    "star":      "package://OmniPlace/meshes/Star.stl",
+}
 
 class YOLO_STATE(Enum):
     SCAN = auto()
@@ -76,6 +83,11 @@ class YoloDetector():
         self.robot_frame = 'robot_base'
         self.camera_frame = 'camera'    
         self.static_cam_to_robot = None
+
+        self.marker_pub = self.node.create_publisher(
+            MarkerArray, 'yolo/markers', 10
+        )
+        self.marker_id = 0
 
 
     def log_item(self, prefix: str, item: dict):
@@ -227,7 +239,8 @@ class YoloDetector():
                 'size': (rw, rh, obj_height_m),
                 'type': None,
                 'pose': aPose_robot_base,
-                'act_id': None
+                'act_id': None,
+                'angle_rad': theta_rad
             }
 
             if self.debug:
@@ -373,6 +386,9 @@ class YoloDetector():
         self.match_targets()
 
         self.node.get_logger().info(f"{self.final_detections}")
+
+        self.publish_markers_for_final_detections()
+
         return True
 
     def assign_act_ids(self):
@@ -450,6 +466,10 @@ class YoloDetector():
         # Update size
         med['size'] = (float(median_size[0]), float(median_size[1]),
                        float(median_size[2]))
+
+        if 'angle_rad' in group[0]:
+            angles = np.array([g['angle_rad'] for g in group], dtype=float)
+            med['angle_rad'] = float(np.median(angles))
 
         # act_id remains None (assigned later)
         return med
@@ -636,4 +656,75 @@ class YoloDetector():
         self.node.get_logger().error("[calib] FAILED: no valid TF robot_base <- camera within timeout")
         return False
 
-   
+    def publish_mesh_marker(self, shape_name, pose_stamped, size, obj_type, angle_rad):
+        """
+        Create a single mesh Marker for one detection.
+        - shape_name: YOLO class name, e.g. 'square', 'circle'
+        - pose_stamped: PoseStamped in robot frame
+        - size: (w, h, z_height) in meters
+        - obj_type: 'object' or 'target'
+        - angle_rad: yaw angle (if you want to override orientation)
+        """
+        marker = Marker()
+        marker.header.frame_id = self.robot_frame
+        marker.header.stamp = self.node.get_clock().now().to_msg()
+
+        marker.ns = "objects" if obj_type == "object" else "targets"
+        marker.id = self.marker_id
+        self.marker_id += 1
+
+        marker.type = Marker.MESH_RESOURCE
+        marker.mesh_resource = MESH_PATHS.get(shape_name, "")
+        marker.mesh_use_embedded_materials = False
+        marker.action = Marker.ADD
+
+        marker.pose.position.x = pose_stamped.pose.position.x
+        marker.pose.position.y = pose_stamped.pose.position.y
+        marker.pose.position.z = pose_stamped.pose.position.z
+
+        if angle_rad is not None:
+            q = tf_transformations.quaternion_from_euler(0, 0, angle_rad)
+            marker.pose.orientation.x = q[0]
+            marker.pose.orientation.y = q[1]
+            marker.pose.orientation.z = q[2]
+            marker.pose.orientation.w = q[3]
+        else:
+            marker.pose.orientation = pose_stamped.pose.orientation
+
+        w, h, z_height = size
+        marker.scale.x = max(float(w), 0.001)
+        marker.scale.y = max(float(h), 0.001)
+        marker.scale.z = max(float(z_height), 0.005)
+
+        marker.color.r = 1.0
+        marker.color.g = 1.0
+        marker.color.b = 1.0
+        marker.color.a = 1.0
+
+        return marker
+
+    def publish_markers_for_final_detections(self):
+        """Publish a MarkerArray with mesh markers for all final detections."""
+        ma = MarkerArray()
+        self.marker_id = 0
+
+        for det in self.final_detections:
+            shape_name = det['yolo_id']
+            pose = det['pose']
+            size = det['size']
+            obj_type = det['type']
+            angle_rad = det.get('angle_rad', None)
+
+            m = self.publish_mesh_marker(
+                shape_name, pose, size, obj_type, angle_rad
+            )
+            ma.markers.append(m)
+
+        if ma.markers:
+            self.marker_pub.publish(ma)
+            self.node.get_logger().info(
+                f"Published {len(ma.markers)} mesh markers on /yolo/markers"
+            )
+        else:
+            self.node.get_logger().info("No markers to publish for final detections.")
+
