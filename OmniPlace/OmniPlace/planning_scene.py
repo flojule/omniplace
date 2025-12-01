@@ -45,8 +45,8 @@ class PlanningScene:
             'planning_scene', 10)
 
         # subscribe to yolo detections to add/remove objects
-        self.get_objects = self.node.create_subscription(
-            MarkerArray, 'yolo/markers', self.objects_callback, 10)
+        # self.get_objects = self.node.create_subscription(
+        #     MarkerArray, 'yolo/markers', self.objects_callback, 10)
 
     def add_box(self, name: str, pose: Pose, dimensions: list[float],
                 is_constant: bool = False):
@@ -272,13 +272,16 @@ class PlanningScene:
 
     def refresh_scene(self):
         """Refresh the planning scene based on detected objects."""
+        self.node.get_logger().info('refreshing scene...')
         names = self.objects.keys() | self.targets.keys()
         for name in names:
             self.remove_box(name)  # remove all existing objects
 
         for item in self.node.detections:
             name = f"{item['type']}_{item['yolo_id']}_{item['act_id']}"
-            self.add_box(name, item['pose'], item['dimensions'])
+            self.add_box(name, item['pose'].pose, item['size'])
+
+        self.node.get_logger().info('scene refreshed')
 
     def publish_scene(self):
         """Publish the current planning scene."""

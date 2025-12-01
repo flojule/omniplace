@@ -19,6 +19,7 @@ def actual_pose(x, y, theta, depth, height, cx, cy, fx, fy, frame_id
     y_act = (y - cy) * depth/fy
     z_act = depth
     # compute rotation matrix
+    theta = -theta # convert camera angle to ros angle 
     T = np.array([[np.cos(theta), -np.sin(theta), 0, x_act],
                   [np.sin(theta), np.cos(theta), 0, y_act],
                   [0, 0, 1, z_act],

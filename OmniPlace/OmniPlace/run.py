@@ -9,6 +9,8 @@ from OmniPlace.planning_scene import PlanningScene
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.action import ActionClient
 from moveit_msgs.action import MoveGroup
+from moveit_msgs.srv import GetPlanningScene
+
 from copy import deepcopy
 
 
@@ -36,6 +38,26 @@ class GraspObject(Node):
         self.init_callibration = self.create_service(Trigger, 'init_calibration', self.init_calibration_cb, callback_group=self.srv_group)
         self.init_scan_srv = self.create_service(Trigger, 'init', self.init_cb, callback_group=self.srv_group)
         self.pick_srv = self.create_service(Trigger, 'pick', self.pick_cb, callback_group=self.srv_group)
+
+        self.declare_parameter('scene_file', '')
+        self.scene_path = (self.get_parameter('scene_file')
+                           .get_parameter_value().string_value)
+
+        self.get_logger().info(f'Using scene file: {self.scene_path}')
+
+        self.get_scene = self.create_client(GetPlanningScene,
+                                            'get_planning_scene')
+        while not self.get_scene.wait_for_service(timeout_sec=1.0):
+            self.get_logger().info('Waiting for planning scene service...')
+
+        self.get_logger().info('Loading planning scene from YAML...')
+        self.mpi.scene.load_planning_scene(self.scene_path)
+
+    #     # timer callback to update planning scene
+    #     self.create_timer(2.0, self.timer_callback)
+
+    # def timer_callback(self):
+    #     self.mpi.scene.refresh_scene()
 
 
 

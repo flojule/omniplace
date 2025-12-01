@@ -42,7 +42,7 @@ class CameraCalibration(Node):
             np.float32,
         )
 
-        self.marker_robot_xdist = -0.35
+        self.marker_robot_xdist = -0.30
         self.marker_robot_ydist = 0.0
         self.marker_robot_zdist = 0.0
         self.R_marker_robot = np.array(

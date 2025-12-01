@@ -34,6 +34,7 @@ class YoloDetector():
 
     def __init__(self, node: Node, callback_group=None):
         self.node = node
+        self.scan = True
         self.bridge = CvBridge()
         self.debug = True
         self.node.declare_parameter('training', False)
@@ -119,7 +120,7 @@ class YoloDetector():
         gray_blur = cv2.GaussianBlur(gray, (5, 5), 0)
 
         #sets pixel value > 220 to 255 and < 220 to 0
-        ret, mask = cv2.threshold(gray_blur, 220, 255, cv2.THRESH_BINARY,)
+        ret, mask = cv2.threshold(gray_blur, 190, 255, cv2.THRESH_BINARY,)
         kernel = np.ones((3, 3), np.uint8)
         #remove noise
         mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel, iterations=1)
@@ -144,19 +145,20 @@ class YoloDetector():
 
     def callback(self, msg):
         #self.node.get_logger().info(f"{self.yolo_state}")
-        if self.yolo_state != YOLO_STATE.SCAN:
-            return
-        if self.num_frames >= 60:
-            self.num_frames = 0
-            self.update_objects()
-            self.yolo_state = YOLO_STATE.SCAN_COMPLETE
-            return
+        if self.scan:
+            if self.yolo_state != YOLO_STATE.SCAN:
+                return
+            if self.num_frames >= 60:
+                self.num_frames = 0
+                self.update_objects()
+                self.yolo_state = YOLO_STATE.SCAN_COMPLETE
+                return
         
         img = self.bridge.imgmsg_to_cv2(msg, "bgr8")
-        mask = self.apply_mask(img)
+        #mask = self.apply_mask(img)
 
-        yolo_input = cv2.merge([mask, mask, mask])
-        results = self.model(yolo_input)
+        #yolo_input = cv2.merge([mask, mask, mask])
+        results = self.model(img)
         overlay = img.copy()
 
         if results is None or len(results) == 0:
@@ -178,7 +180,7 @@ class YoloDetector():
         for i, obb in enumerate(obb_list):
             conf = float(obb.conf[0])
 
-            if conf < 0.2:
+            if conf < 0.5:
                 continue
 
             xc, yc, w, h, theta_rad = obb.xywhr[0].tolist()
@@ -252,13 +254,14 @@ class YoloDetector():
         self.pub_overlay.publish(self.bridge.cv2_to_imgmsg(overlay, 'bgr8'))
         if self.debug:
             cv2.imshow("overlay", overlay)
-            debug_bgr = cv2.merge([mask, mask, mask])
-            cv2.imshow("mask", debug_bgr)
+            #debug_bgr = cv2.merge([mask, mask, mask])
+            #cv2.imshow("mask", debug_bgr)
             
         cv2.waitKey(1)
         #append detections to buffer
-        self.buffer.append(detection)
-        self.num_frames += 1
+        if self.scan:
+            self.buffer.append(detection)
+            self.num_frames += 1
     
     def get_depth(self, depth_matrix, x, y, w, h):
         """
@@ -310,6 +313,7 @@ class YoloDetector():
         table_depth = np.nanmean(ground_region)
 
         obj_height = table_depth - obj_depth
+        obj_height = obj_height if obj_height > 0 else 1.0
         return obj_depth/1000.0, obj_height/1000.0
 
     def has_depth(self, depth_matrix, x, y, w, h):
@@ -387,7 +391,10 @@ class YoloDetector():
 
         self.node.get_logger().info(f"{self.final_detections}")
 
-        self.publish_markers_for_final_detections()
+        # self.publish_markers_for_final_detections()
+
+        self.node.detections = self.final_detections
+        self.node.mpi.scene.refresh_scene()
 
         return True
 
