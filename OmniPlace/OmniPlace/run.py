@@ -2,7 +2,7 @@
 import rclpy
 from rclpy.node import Node
 from std_srvs.srv import Trigger
-
+from geometry_msgs.msg import Pose
 from OmniPlace.yolo import YOLO_STATE, YoloDetector
 from OmniPlace.Interface import MotionPlanningInterface
 from OmniPlace.planning_scene import PlanningScene
@@ -154,14 +154,49 @@ class GraspObject(Node):
                        'fer_joint5': 0.0,
                        'fer_joint6': 1.571,
                        'fer_joint7': 0.785}
-
-        object_pose = obj['pose'].pose
-        
-        object_pose = obj['pose'].pose
-        grasp_object_pose = deepcopy(object_pose)  
-        object_pose.position.z = object_pose.position.z + obj['size'][2]/2 + 0.2
-
+        # extract object and target poses
+        obj_pose = obj['pose'].pose
+        obj_top_z = obj_pose.position.z + obj['size'][2]/2
         target_pose = target['pose'].pose
+        target_top_z = target_pose.position.z + target['size'][2]/2
+
+        # set intermediate poses to move to
+
+        # Above object
+        pose_10 = Pose()
+        pose_10.position.x = obj_pose.position.x
+        pose_10.position.y = obj_pose.position.y
+        pose_10.position.z = obj_top_z + 0.2
+        pose_10.orientation = obj_pose.orientation
+
+        # Grasp object pose
+        pose_20 = Pose()
+        pose_20.position.x = obj_pose.position.x
+        pose_20.position.y = obj_pose.position.y
+        pose_20.position.z = obj_top_z - 0.1
+        pose_20.orientation = obj_pose.orientation
+
+        # Above target destination
+        pose_30 = Pose()
+        pose_30.position.x = target_pose.position.x
+        pose_30.position.y = target_pose.position.y
+        pose_30.position.z = target_top_z + 0.2
+        pose_30.orientation = obj_pose.orientation
+
+        # Match target orientation
+        pose_40 = Pose()
+        pose_40.position.x = target_pose.position.x
+        pose_40.position.y = target_pose.position.y
+        pose_40.position.z = target_top_z + 0.2
+        pose_40.orientation = target_pose.orientation
+
+        # Final placement pose
+        pose_50 = Pose()
+        pose_50.position.x = target_pose.position.x
+        pose_50.position.y = target_pose.position.y
+        pose_50.position.z = target_top_z - 0.1
+        pose_50.orientation = target_pose.orientation
+
         # move robot directly over object
         await self.mpi.plan_path_pose(object_pose, execute=True)
         
@@ -169,7 +204,7 @@ class GraspObject(Node):
         await self.mpi.robot_state.end_effector_pose()
         await self.mpi.plan_cartesian_path(grasp_object_pose, execute=True)
         
-        #self.mpi.scene.attach_object(f"object_{obj['yolo_id']}_{obj['act_id']}")
+        self.mpi.scene.attach_object(f"object_{obj['yolo_id']}_{obj['act_id']}")
         await self.mpi.close_gripper()
 
         await self.mpi.robot_state.end_effector_pose()
@@ -180,7 +215,7 @@ class GraspObject(Node):
         await self.mpi.open_gripper()
 
         self.get_logger().info('detaching object')
-        #self.mpi.scene.detach_object(f"object_{obj['yolo_id']}_{obj['act_id']}")
+        self.mpi.scene.detach_object(f"object_{obj['yolo_id']}_{obj['act_id']}")
         self.get_logger().info('object detached')
 
         self.get_logger().info('moving to home pose')
