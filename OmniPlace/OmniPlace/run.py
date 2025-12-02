@@ -200,12 +200,12 @@ class GraspObject(Node):
             pose_50.position.z = target_top_z + 0.02
             pose_50.orientation = target_pose.orientation
 
+            self.get_logger().info(f'[{name}] Opening gripper')
+            await self.mpi.open_gripper()
+
             # move robot directly over object
             self.get_logger().info(f'[{name}] Moving to above object pose')
             await self.mpi.plan_path_pose(pose_10, execute=True)
-
-            self.get_logger().info(f'[{name}] Opening gripper')
-            await self.mpi.open_gripper()
 
             self.get_logger().info(f'[{name}] Moving to grasp object pose')
             await self.mpi.plan_cartesian_path(pose_20, execute=True)

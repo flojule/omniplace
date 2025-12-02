@@ -188,7 +188,7 @@ class YoloDetector():
             theta_deg = math.degrees(theta_rad)
 
             obj_depth_m, obj_height_m = self.get_depth(self.depth_frame, xc, yc, w, h)
-            #self.node.get_logger().info(f"{obj_depth_m} {obj_height_m}")
+            self.node.get_logger().info(f"{obj_depth_m} {obj_height_m}")
 
             #self.node.get_logger().info(f"Bounding Box {i}: center= ({xc},{yc}), w={w}, h={h}, angle={theta_deg:.1f}°")
             cls_id = int(obb.cls[0])
@@ -236,7 +236,7 @@ class YoloDetector():
             # construct dictionary entry for item
             item = {
                 'yolo_id': class_name,
-                'size': (rw, rh, obj_height_m),
+                'size': [rw, rh, obj_height_m],
                 'type': None,
                 'pose': aPose_robot_base,
                 'act_id': None,
@@ -309,10 +309,11 @@ class YoloDetector():
         # Remove invalid depth values
         ground_region[ground_region == 0] = np.nan
         table_depth = np.nanmean(ground_region)
-
         obj_height = table_depth - obj_depth
-        obj_height = obj_height if obj_height > 0 else 1.0
-        return obj_depth/1000.0, obj_height/1000.0
+        obj_height = obj_height/1000.0
+        obj_depth = obj_depth/1000.0
+        obj_height = obj_height if obj_height > 0 else 0.001 
+        return obj_depth, obj_height
 
     def has_depth(self, depth_matrix, x, y, w, h):
         _, height = self.get_depth(depth_matrix, x, y, w, h)
@@ -373,6 +374,12 @@ class YoloDetector():
             final_est = self.average_group(group)
             final_est['type'] = (
                 'object' if final_est['size'][2] > 0.03 else 'target'
+            )
+            final_est['size'][2] = (
+                0.05 if final_est['size'][2] > 0.03 else 0.001
+            )
+            final_est['pose'].pose.position.z = (
+                0.05/2 if final_est['size'][2] > 0.03 else -0.001/2
             )
             self.final_detections.append(final_est)
 
@@ -466,8 +473,8 @@ class YoloDetector():
         med['pose'].pose.position.z = float(median_pos[2])
 
         # Update size
-        med['size'] = (float(median_size[0]), float(median_size[1]),
-                       float(median_size[2]))
+        med['size'] = [float(median_size[0]), float(median_size[1]),
+                       float(median_size[2])]
 
         if 'angle_rad' in group[0]:
             angles = np.array([g['angle_rad'] for g in group], dtype=float)
@@ -596,6 +603,7 @@ class YoloDetector():
         out.header = pose_in.header
         out.header.frame_id = self.robot_frame       # 'base'
         out.pose = pose_out
+        out.pose.position.z = 0.05/2
         return out
 
 
