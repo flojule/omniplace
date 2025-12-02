@@ -61,13 +61,6 @@ class GraspObject(Node):
         self.get_logger().info('Loading planning scene from YAML...')
         self.mpi.scene.load_planning_scene(self.scene_path)
 
-    #     # timer callback to update planning scene
-    #     self.create_timer(2.0, self.timer_callback)
-
-    # def timer_callback(self):
-    #     self.mpi.scene.refresh_scene()
-
-
 
     def init_calibration_cb(self, request, response):
         self.get_logger().info('Starting one-time camera calibration...')
