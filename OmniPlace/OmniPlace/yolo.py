@@ -17,6 +17,8 @@ import time
 import tf_transformations
 from visualization_msgs.msg import Marker, MarkerArray
 
+
+
 MESH_PATHS = {
     "square":    "package://OmniPlace/meshes/square.stl",
     "rectangle": "package://OmniPlace/meshes/Rectangle.stl",
@@ -89,7 +91,11 @@ class YoloDetector():
             MarkerArray, 'yolo/markers', 10
         )
         self.marker_id = 0
-
+        self.apriltag_bbox = None
+        dict_name = "DICT_4X4_1000"
+        dictionary_id = cv2.aruco.__getattribute__(dict_name)
+        self.aruco_dict = cv2.aruco.getPredefinedDictionary(dictionary_id)
+        self.aruco_params = cv2.aruco.DetectorParameters()
 
     def log_item(self, prefix: str, item: dict):
         """Log a single detection"""
@@ -111,37 +117,123 @@ class YoloDetector():
             msg, desired_encoding='passthrough'
         )
 
-    def apply_mask(self, bgr: np.ndarray) -> np.ndarray:
+    def get_ignore_region_rect(self, img_shape):
         """
-        Convert BGR camera image to a binary mask:
-        shapes = white, background = black
+        If we have a live AprilTag bbox, use that; otherwise fall back
+        to the old hard-coded region.
         """
-        gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-        gray_blur = cv2.GaussianBlur(gray, (5, 5), 0)
+        h, w = img_shape[:2]
 
-        #sets pixel value > 220 to 255 and < 220 to 0
-        ret, mask = cv2.threshold(gray_blur, 190, 255, cv2.THRESH_BINARY,)
-        kernel = np.ones((3, 3), np.uint8)
-        #remove noise
-        mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel, iterations=1)
-        #closes holes
-        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel, iterations=2)
+        if self.apriltag_bbox is not None:
+            x0, y0, x1, y1 = self.apriltag_bbox
+            # Clamp to image bounds
+            x0 = max(0, min(w-1, x0))
+            x1 = max(0, min(w-1, x1))
+            y0 = max(0, min(h-1, y0))
+            y1 = max(0, min(h-1, y1))
+            return x0, y0, x1, y1
 
-        contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        # Fallback: your previous hard-coded box (if tag not found)
+        cx = int(w * 0.56)
+        cy = int(h * 0.35)
+        box_w = int(w * 0.15)
+        box_h = int(h * 0.19)
 
-        h, w = gray.shape
-        final_mask = np.zeros((h, w), dtype=np.uint8)
+        x0 = max(0, cx - box_w // 2)
+        x1 = min(w, cx + box_w // 2)
+        y0 = max(0, cy - box_h // 2)
+        y1 = min(h, cy + box_h // 2)
 
-        for cnt in contours:
-            area = cv2.contourArea(cnt)
-            if area < self.min_area:
-                continue
-            cv2.drawContours(final_mask, [cnt], -1, 255, thickness=cv2.FILLED)
+        return x0, y0, x1, y1
 
-        #makes the white region bigger if at least 1 pixel is under the kernel
-        final_mask = cv2.dilate(final_mask, kernel, iterations=1)
+    
+    def draw_ignore_region(self, img):
+        x0, y0, x1, y1 = self.get_ignore_region_rect(img.shape)
+        cv2.rectangle(
+            img,
+            (x0, y0),
+            (x1, y1),
+            (0, 0, 255),  # red box
+            2
+        )
 
-        return final_mask
+    def update_apriltag_bbox_from_image(self, bgr_img):
+        """
+        Run ArUco detection on the current image to locate the marker,
+        then update self.apriltag_bbox using its 4 pixel corners.
+        Works with both old (detectMarkers) and new (ArucoDetector) OpenCV APIs.
+        """
+        if self.aruco_dict is None or self.aruco_params is None:
+            return
+
+        gray = cv2.cvtColor(bgr_img, cv2.COLOR_BGR2GRAY)
+        detector = cv2.aruco.ArucoDetector(self.aruco_dict, self.aruco_params)
+        corners, ids, rejected = detector.detectMarkers(gray)
+
+        if ids is None or len(ids) == 0:
+            self.apriltag_bbox = None
+            return
+
+        pts = corners[0][0]
+        tag_corners_px = [(float(p[0]), float(p[1])) for p in pts]
+
+        self.update_apriltag_bbox(tag_corners_px)
+
+        if self.debug:
+            self.node.get_logger().info(
+                f"ArUco tag corners: {tag_corners_px}, bbox={self.apriltag_bbox}"
+            )
+
+    def update_apriltag_bbox(self, tag_corners_px):
+        """
+        tag_corners_px: list of 4 (x, y) pixel tuples from AprilTag detection.
+        """
+        xs = [c[0] for c in tag_corners_px]
+        ys = [c[1] for c in tag_corners_px]
+
+        pad = 10  # expand a bit around the tag
+        x0 = int(min(xs) - pad)
+        y0 = int(min(ys) - pad)
+        x1 = int(max(xs) + pad)
+        y1 = int(max(ys) + pad)
+
+        self.apriltag_bbox = (x0, y0, x1, y1)
+
+
+    def filter_out_center_detections(self, results, img_shape):
+        if results is None or len(results) == 0:
+            return results
+
+        x0, y0, x1, y1 = self.get_ignore_region_rect(img_shape)
+        r = results[0]
+
+        if hasattr(r, "obb") and r.obb is not None and len(r.obb) > 0:
+            keep_indices = []
+            removed_any = False
+
+            for i, obb in enumerate(r.obb):
+                xc, yc, w_box, h_box, rot = obb.xywhr[0].tolist()
+
+                inside_ignore = (x0 <= xc <= x1) and (y0 <= yc <= y1)
+
+                if inside_ignore:
+                    removed_any = True
+                    continue 
+
+                keep_indices.append(i)
+
+            if removed_any and self.debug:
+                self.node.get_logger().info(
+                    "removed AprilTag detection within ignore region"
+                )
+
+            if keep_indices:
+                r.obb = r.obb[keep_indices]
+            else:
+                r.obb = r.obb[:0]
+
+        return results
+
 
     def callback(self, msg):
         #self.node.get_logger().info(f"{self.yolo_state}")
@@ -155,11 +247,17 @@ class YoloDetector():
                 return
         
         img = self.bridge.imgmsg_to_cv2(msg, "bgr8")
-        #mask = self.apply_mask(img)
+        self.update_apriltag_bbox_from_image(img)
+        # mask = self.apply_mask(img)
 
-        #yolo_input = cv2.merge([mask, mask, mask])
+        # yolo_input = cv2.merge([mask, mask, mask])
+        # results = self.model(yolo_input)
+        
         results = self.model(img)
+        results = self.filter_out_center_detections(results, img.shape)
+
         overlay = img.copy()
+        self.draw_ignore_region(overlay)
 
         if results is None or len(results) == 0:
             self.pub_overlay.publish(self.bridge.cv2_to_imgmsg(overlay, "bgr8"))
@@ -252,8 +350,8 @@ class YoloDetector():
         self.pub_overlay.publish(self.bridge.cv2_to_imgmsg(overlay, 'bgr8'))
         if self.debug:
             cv2.imshow("overlay", overlay)
-            #debug_bgr = cv2.merge([mask, mask, mask])
-            #cv2.imshow("mask", debug_bgr)
+            # debug_bgr = cv2.merge([mask, mask, mask])
+            # cv2.imshow("mask", debug_bgr)
             
         cv2.waitKey(1)
         #append detections to buffer
@@ -659,75 +757,4 @@ class YoloDetector():
         self.node.get_logger().error("[calib] FAILED: no valid TF base <- camera_link within timeout")
         return False
 
-    def publish_mesh_marker(self, shape_name, pose_stamped, size, obj_type, angle_rad):
-        """
-        Create a single mesh Marker for one detection.
-        - shape_name: YOLO class name, e.g. 'square', 'circle'
-        - pose_stamped: PoseStamped in robot frame
-        - size: (w, h, z_height) in meters
-        - obj_type: 'object' or 'target'
-        - angle_rad: yaw angle (if you want to override orientation)
-        """
-        marker = Marker()
-        marker.header.frame_id = self.robot_frame
-        marker.header.stamp = self.node.get_clock().now().to_msg()
-
-        marker.ns = "objects" if obj_type == "object" else "targets"
-        marker.id = self.marker_id
-        self.marker_id += 1
-
-        marker.type = Marker.MESH_RESOURCE
-        marker.mesh_resource = MESH_PATHS.get(shape_name, "")
-        marker.mesh_use_embedded_materials = False
-        marker.action = Marker.ADD
-
-        marker.pose.position.x = pose_stamped.pose.position.x
-        marker.pose.position.y = pose_stamped.pose.position.y
-        marker.pose.position.z = pose_stamped.pose.position.z
-
-        if angle_rad is not None:
-            q = tf_transformations.quaternion_from_euler(0, 0, angle_rad)
-            marker.pose.orientation.x = q[0]
-            marker.pose.orientation.y = q[1]
-            marker.pose.orientation.z = q[2]
-            marker.pose.orientation.w = q[3]
-        else:
-            marker.pose.orientation = pose_stamped.pose.orientation
-
-        w, h, z_height = size
-        marker.scale.x = max(float(w), 0.001)
-        marker.scale.y = max(float(h), 0.001)
-        marker.scale.z = max(float(z_height), 0.005)
-
-        marker.color.r = 1.0
-        marker.color.g = 1.0
-        marker.color.b = 1.0
-        marker.color.a = 1.0
-
-        return marker
-
-    def publish_markers_for_final_detections(self):
-        """Publish a MarkerArray with mesh markers for all final detections."""
-        ma = MarkerArray()
-        self.marker_id = 0
-
-        for det in self.final_detections:
-            shape_name = det['yolo_id']
-            pose = det['pose']
-            size = det['size']
-            obj_type = det['type']
-            angle_rad = det.get('angle_rad', None)
-
-            m = self.publish_mesh_marker(
-                shape_name, pose, size, obj_type, angle_rad
-            )
-            ma.markers.append(m)
-
-        if ma.markers:
-            self.marker_pub.publish(ma)
-            self.node.get_logger().info(
-                f"Published {len(ma.markers)} mesh markers on /yolo/markers"
-            )
-        else:
-            self.node.get_logger().info("No markers to publish for final detections.")
 
