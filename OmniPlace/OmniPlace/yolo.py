@@ -158,11 +158,6 @@ class YoloDetector():
         )
 
     def update_apriltag_bbox_from_image(self, bgr_img):
-        """
-        Run ArUco detection on the current image to locate the marker,
-        then update self.apriltag_bbox using its 4 pixel corners.
-        Works with both old (detectMarkers) and new (ArucoDetector) OpenCV APIs.
-        """
         if self.aruco_dict is None or self.aruco_params is None:
             return
 
@@ -185,13 +180,10 @@ class YoloDetector():
             )
 
     def update_apriltag_bbox(self, tag_corners_px):
-        """
-        tag_corners_px: list of 4 (x, y) pixel tuples from AprilTag detection.
-        """
         xs = [c[0] for c in tag_corners_px]
         ys = [c[1] for c in tag_corners_px]
 
-        pad = 10  # expand a bit around the tag
+        pad = 5
         x0 = int(min(xs) - pad)
         y0 = int(min(ys) - pad)
         x1 = int(max(xs) + pad)
