@@ -81,8 +81,8 @@ class YoloDetector():
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self.node, spin_thread=True)
 
-        self.robot_frame = 'robot_base'
-        self.camera_frame = 'camera'    
+        self.robot_frame = 'base'
+        self.camera_frame = 'camera_link'    
         self.static_cam_to_robot = None
 
         self.marker_pub = self.node.create_publisher(
@@ -220,9 +220,7 @@ class YoloDetector():
 
            # get object pose in camera frame
             aPose_cam = actual_pose(xc, yc, theta_rad, obj_depth_m,
-                                obj_height_m, cx, cy, fx, fy, 'camera_tf')
-
-            #TODO: intergate with camera calibration to convert camera coords to world coords
+                                obj_height_m, cx, cy, fx, fy, 'camera_link')
 
             aPose_cam.header.frame_id = self.camera_frame
             aPose_robot_base = self.camera_to_robot_pose(aPose_cam)
@@ -374,14 +372,9 @@ class YoloDetector():
         for group in scan_groups:
             final_est = self.average_group(group)
             final_est['type'] = (
-                'object' if final_est['size'][2] > 0.02 else 'target'
+                'object' if final_est['size'][2] > 0.03 else 'target'
             )
             self.final_detections.append(final_est)
-        
-        if self.debug:
-            self.node.get_logger().info("Final detections after grouping & typing:")
-            for i, obj in enumerate(self.final_detections):
-                self.log_item(f"FINAL[{i}]", obj)
 
         # Assign act_id after grouping
         self.assign_act_ids()
@@ -389,8 +382,10 @@ class YoloDetector():
         # Match objects to targets
         self.match_targets()
 
-        self.node.get_logger().info(f"{self.final_detections}")
-
+        if self.debug:
+            self.node.get_logger().info("Final detections after grouping & typing:")
+            for i, obj in enumerate(self.final_detections):
+                self.log_item(f"FINAL[{i}]", obj)
         # self.publish_markers_for_final_detections()
 
         self.node.detections = self.final_detections
@@ -503,7 +498,8 @@ class YoloDetector():
     def group_scan_items(self, scan_items,
                         pos_thresh=0.03,
                         size_thresh=0.02,
-                        sort_by_depth=True):
+                        sort_by_depth=True,
+                        min_obs = 40):
         """
         Robust grouping of scan_items into clusters.
         - pos_thresh: Euclidean distance threshold (meters)
@@ -579,12 +575,12 @@ class YoloDetector():
                 })
 
         # convert groups to nested list
-        simple_groups = [g['members'] for g in groups]
-        return simple_groups
+        gr = [g['members'] for g in groups if len(g['members']) >= min_obs]
+        return gr
     
     def camera_to_robot_pose(self, pose_cam: PoseStamped):
         """
-        Convert a PoseStamped from camera frame to robot_base frame,
+        Convert a PoseStamped from camera_link to base,
         using the stored calibration transform.
         """
         if self.static_cam_to_robot is None:
@@ -598,7 +594,7 @@ class YoloDetector():
 
         out = PoseStamped()
         out.header = pose_in.header
-        out.header.frame_id = self.robot_frame       # 'robot_base'
+        out.header.frame_id = self.robot_frame       # 'base'
         out.pose = pose_out
         return out
 
@@ -606,10 +602,10 @@ class YoloDetector():
     def calibrate_camera_to_robot(self) -> bool:
         """
         Do calibration ONE TIME:
-        - read the latest TF: robot_base <- camera
+        - read the latest TF: base <- camera_link
         - store it in self.static_cam_to_robot
         """
-        self.node.get_logger().info("[calib] waiting for TF robot_base to camera")
+        self.node.get_logger().info("[calib] waiting for TF base to camera_link")
 
         # wait up to 5 seconds for a valid transform
         timeout_sec = 20.0
@@ -618,8 +614,8 @@ class YoloDetector():
         while time.time() - start < timeout_sec:
             try:
                 tf_msg = self.tf_buffer.lookup_transform(
-                    self.robot_frame,      # target: robot_base
-                    self.camera_frame,     # source: camera
+                    self.robot_frame,      # target: base
+                    self.camera_frame,     # source: camera_link
                     rclpy.time.Time(),     # time = 0 -> latest
                     timeout=Duration(seconds=0.5)
                 )
@@ -645,7 +641,7 @@ class YoloDetector():
                 T = tf_transformations.quaternion_matrix(q)
                 R = T[0:3, 0:3]
                 self.node.get_logger().info(
-                "Static transform (robot_base to camera):\n"
+                "Static transform (base to camera_link):\n"
                 f"  t = ({tx:.4f}, {ty:.4f}, {tz:.4f})\n"
                 f"  R =\n"
                 f"    [{R[0,0]: .4f}  {R[0,1]: .4f}  {R[0,2]: .4f}]\n"
@@ -660,7 +656,7 @@ class YoloDetector():
                 time.sleep(0.1)
 
         # if we exit the loop, we failed
-        self.node.get_logger().error("[calib] FAILED: no valid TF robot_base <- camera within timeout")
+        self.node.get_logger().error("[calib] FAILED: no valid TF base <- camera_link within timeout")
         return False
 
     def publish_mesh_marker(self, shape_name, pose_stamped, size, obj_type, angle_rad):

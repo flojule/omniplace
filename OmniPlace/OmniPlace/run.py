@@ -20,6 +20,7 @@ class GraspObject(Node):
         super().__init__('grasp_object')
         self.objects = []
         self.targets = []
+        self.detections = []
 
         self.srv_group = MutuallyExclusiveCallbackGroup()
         self.yolo_group = MutuallyExclusiveCallbackGroup()
@@ -81,6 +82,7 @@ class GraspObject(Node):
         # Clear lists
         self.objects = []
         self.targets = []
+        self.detections = []
         self.yolo.clear_buffer()
 
         # Run YOLO scan
@@ -104,6 +106,8 @@ class GraspObject(Node):
         for obj in self.objects:
             name = f"{obj['yolo_id']}_{obj['act_id']}"
             self.get_logger().info(f"Detected: {name} at {obj['pose'].pose.position}")
+        
+        # update planning scene
         response.success = True
         response.message = 'Object detection complete.'
         return response
@@ -172,7 +176,7 @@ class GraspObject(Node):
             pose_20 = Pose()
             pose_20.position.x = obj_pose.position.x
             pose_20.position.y = obj_pose.position.y
-            pose_20.position.z = obj_top_z - 0.1
+            pose_20.position.z = obj_top_z - 0.01
             pose_20.orientation = obj_pose.orientation
 
             # Above target destination
@@ -193,7 +197,7 @@ class GraspObject(Node):
             pose_50 = Pose()
             pose_50.position.x = target_pose.position.x
             pose_50.position.y = target_pose.position.y
-            pose_50.position.z = target_top_z - 0.1
+            pose_50.position.z = target_top_z + 0.02
             pose_50.orientation = target_pose.orientation
 
             # move robot directly over object
@@ -202,7 +206,6 @@ class GraspObject(Node):
 
             self.get_logger().info(f'[{name}] Opening gripper')
             await self.mpi.open_gripper()
-            await self.mpi.robot_state.end_effector_pose()
 
             self.get_logger().info(f'[{name}] Moving to grasp object pose')
             await self.mpi.plan_cartesian_path(pose_20, execute=True)
@@ -222,9 +225,7 @@ class GraspObject(Node):
             self.get_logger().info(f'[{name}] Matching target orientation')
             await self.mpi.plan_path_pose(pose_40, execute=True)
 
-            await self.mpi.robot_state.end_effector_pose()
-
-            self.get_logger().info(f'[{name}] Moving to place pose')
+            self.get_logger().info(f'[{name}] Moving to place pose {pose_50}')
             await self.mpi.plan_path_pose(pose_50, execute=True)
 
             self.get_logger().info(f'[{name}] Opening gripper to release')
@@ -234,8 +235,8 @@ class GraspObject(Node):
             self.mpi.scene.detach_object(f"object_{obj['yolo_id']}_{obj['act_id']}")
             self.get_logger().info('object detached')
 
-            self.get_logger().info('moving to home pose')
-            await self.mpi.plan_path_joint(home_config, execute=True)
+            #self.get_logger().info('moving to home pose')
+            #await self.mpi.plan_path_joint(home_config, execute=True)
             
             return True
         except Exception as e:
