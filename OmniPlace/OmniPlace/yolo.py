@@ -14,7 +14,8 @@ from tf2_ros import Buffer, TransformListener, TransformException
 from tf2_geometry_msgs import do_transform_pose
 from rclpy.duration import Duration
 import time
-import tf_transformations
+from tf_transformations import euler_from_quaternion, quaternion_from_euler, quaternion_matrix
+from geometry_msgs.msg import Quaternion
 from visualization_msgs.msg import Marker, MarkerArray
 
 MESH_PATHS = {
@@ -180,7 +181,7 @@ class YoloDetector():
         for i, obb in enumerate(obb_list):
             conf = float(obb.conf[0])
 
-            if conf < 0.5:
+            if conf < 0.8:
                 continue
 
             xc, yc, w, h, theta_rad = obb.xywhr[0].tolist()
@@ -314,12 +315,6 @@ class YoloDetector():
         obj_depth = obj_depth/1000.0
         obj_height = obj_height if obj_height > 0 else 0.001 
         return obj_depth, obj_height
-
-    def has_depth(self, depth_matrix, x, y, w, h):
-        _, height = self.get_depth(depth_matrix, x, y, w, h)
-        if height >= 0.02:
-            return True
-        return False
     
     def clear_buffer(self):
         self.buffer = []
@@ -604,6 +599,13 @@ class YoloDetector():
         out.header.frame_id = self.robot_frame       # 'base'
         out.pose = pose_out
         out.pose.position.z = 0.05/2
+
+        # zero out roll and pitch
+        q = out.pose.orientation
+        quat = [q.x, q.y, q.z, q.w]
+        _, _, yaw = euler_from_quaternion(quat)
+        qx, qy, qz, qw = quaternion_from_euler(0.0, 0.0, yaw)
+        out.pose.orientation = Quaternion(x=qx, y=qy, z=qz, w=qw)
         return out
 
 
@@ -646,7 +648,7 @@ class YoloDetector():
                 tf_msg.transform.rotation.z,
                 tf_msg.transform.rotation.w,
                 ]
-                T = tf_transformations.quaternion_matrix(q)
+                T = quaternion_matrix(q)
                 R = T[0:3, 0:3]
                 self.node.get_logger().info(
                 "Static transform (base to camera_link):\n"
@@ -694,7 +696,7 @@ class YoloDetector():
         marker.pose.position.z = pose_stamped.pose.position.z
 
         if angle_rad is not None:
-            q = tf_transformations.quaternion_from_euler(0, 0, angle_rad)
+            q = quaternion_from_euler(0, 0, angle_rad)
             marker.pose.orientation.x = q[0]
             marker.pose.orientation.y = q[1]
             marker.pose.orientation.z = q[2]

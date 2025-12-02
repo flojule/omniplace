@@ -9,6 +9,9 @@ from OmniPlace.planning_scene import PlanningScene
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.action import ActionClient
 from moveit_msgs.action import MoveGroup
+from tf_transformations import euler_from_quaternion, quaternion_from_euler
+from geometry_msgs.msg import Quaternion
+import numpy as np
 from moveit_msgs.srv import GetPlanningScene
 
 from copy import deepcopy
@@ -170,35 +173,35 @@ class GraspObject(Node):
             pose_10.position.x = obj_pose.position.x
             pose_10.position.y = obj_pose.position.y
             pose_10.position.z = obj_top_z + 0.2
-            pose_10.orientation = obj_pose.orientation
+            pose_10.orientation = self.rotate_to_finger_frame(obj_pose.orientation)
 
             # Grasp object pose
             pose_20 = Pose()
             pose_20.position.x = obj_pose.position.x
             pose_20.position.y = obj_pose.position.y
             pose_20.position.z = obj_top_z - 0.01
-            pose_20.orientation = obj_pose.orientation
+            pose_20.orientation = pose_10.orientation
 
             # Above target destination
             pose_30 = Pose()
             pose_30.position.x = target_pose.position.x
             pose_30.position.y = target_pose.position.y
             pose_30.position.z = target_top_z + 0.2
-            pose_30.orientation = obj_pose.orientation
+            pose_30.orientation = pose_10.orientation
 
             # Match target orientation
             pose_40 = Pose()
             pose_40.position.x = target_pose.position.x
             pose_40.position.y = target_pose.position.y
             pose_40.position.z = target_top_z + 0.2
-            pose_40.orientation = target_pose.orientation
+            pose_40.orientation = pose_10.orientation #self.rotate_to_finger_frame(target_pose.orientation)
 
             # Final placement pose
             pose_50 = Pose()
             pose_50.position.x = target_pose.position.x
             pose_50.position.y = target_pose.position.y
             pose_50.position.z = target_top_z + 0.02
-            pose_50.orientation = target_pose.orientation
+            pose_50.orientation = pose_40.orientation
 
             self.get_logger().info(f'[{name}] Opening gripper')
             await self.mpi.open_gripper()
@@ -225,8 +228,8 @@ class GraspObject(Node):
             self.get_logger().info(f'[{name}] Matching target orientation')
             await self.mpi.plan_path_pose(pose_40, execute=True)
 
-            self.get_logger().info(f'[{name}] Moving to place pose {pose_50}')
-            await self.mpi.plan_path_pose(pose_50, execute=True)
+            #self.get_logger().info(f'[{name}] Moving to place pose {pose_50}')
+            #await self.mpi.plan_path_pose(pose_50, execute=True)
 
             self.get_logger().info(f'[{name}] Opening gripper to release')
             await self.mpi.open_gripper()
@@ -242,6 +245,14 @@ class GraspObject(Node):
         except Exception as e:
             self.get_logger().error(f"Exception in pick_and_place_one for '{name}': {e}")
             return False
+        
+    def rotate_to_finger_frame(self, q_in: Quaternion):
+        q = q_in
+        quat = [q.x, q.y, q.z, q.w]
+        roll, pitch, yaw = euler_from_quaternion(quat)
+        qx, qy, qz, qw = quaternion_from_euler(roll + np.pi, pitch, yaw)
+        q_out = Quaternion(x=qx, y=qy, z=qz, w=qw)
+        return q_out
 
 
 def main(args=None):

@@ -6,7 +6,9 @@ from geometry_msgs.msg import Pose
 from moveit_msgs.srv import GetPlanningScene
 from moveit_msgs.msg import CollisionObject
 from shape_msgs.msg import SolidPrimitive
-
+from geometry_msgs.msg import Quaternion
+from tf_transformations import euler_from_quaternion, quaternion_from_euler
+import numpy as np
 from OmniPlace.Interface import (
     MotionPlanningInterface as Interface,
 )
@@ -176,6 +178,7 @@ class PickNode(Node):
         """
         try:
             obj_pose = obj.primitive_poses[0]
+             # zero out roll and pitch
             obj_prim = obj.primitives[0]
 
             obj_height = obj_prim.dimensions[2]
@@ -204,34 +207,35 @@ class PickNode(Node):
             pose_10.position.y = obj_pose.position.y
             pose_10.position.z = obj_top_z + dz_plus
             pose_10.orientation = obj_pose.orientation
+            
 
             # Grasp object pose
             pose_20 = Pose()
             pose_20.position.x = obj_pose.position.x
             pose_20.position.y = obj_pose.position.y
             pose_20.position.z = obj_top_z + dz_minus
-            pose_20.orientation = obj_pose.orientation
+            pose_20.orientation = pose_10.orientation
 
             # Above target destination
             pose_30 = Pose()
             pose_30.position.x = target_pose.position.x
             pose_30.position.y = target_pose.position.y
             pose_30.position.z = target_top_z + dz_plus
-            pose_30.orientation = obj_pose.orientation
+            pose_30.orientation = pose_10.orientation
 
             # Match target orientation
             pose_40 = Pose()
             pose_40.position.x = target_pose.position.x
             pose_40.position.y = target_pose.position.y
             pose_40.position.z = target_top_z + dz_plus
-            pose_40.orientation = target_pose.orientation
+            pose_40.orientation = self.rotate_to_finger_frame(target_pose.orientation)
 
             # Final placement pose
             pose_50 = Pose()
             pose_50.position.x = target_pose.position.x
             pose_50.position.y = target_pose.position.y
             pose_50.position.z = target_top_z + dz_minus
-            pose_50.orientation = target_pose.orientation
+            pose_50.orientation = pose_40.orientation
 
             await self.interface.robot_state.end_effector_pose()
 
@@ -241,7 +245,7 @@ class PickNode(Node):
             self.get_logger().info(f'[{name}] Opening gripper')
             await self.interface.open_gripper()
             await self.interface.robot_state.end_effector_pose()
-
+            '''
             self.get_logger().info(f'[{name}] Moving to grasp object pose')
             await self.interface.plan_cartesian_path(pose_20, execute=True)
 
@@ -272,11 +276,21 @@ class PickNode(Node):
             self.interface.scene.detach_object(name)
 
             self.get_logger().info(f'[{name}] Pick and place sequence completed')
+            '''
             return True
 
         except Exception as e:
             self.get_logger().error(f"Exception in pick_and_place_one for '{name}': {e}")
             return False
+    
+    def rotate_to_finger_frame(self, q_in: Quaternion):
+        q = q_in
+        quat = [q.x, q.y, q.z, q.w]
+        roll, pitch, yaw = euler_from_quaternion(quat)
+        qx, qy, qz, qw = quaternion_from_euler(roll + np.pi, pitch, yaw)
+        q_out = Quaternion(x=qx, y=qy, z=qz, w=qw)
+        return q_out
+        
 
 def main(args=None):
     """Run the main function."""
