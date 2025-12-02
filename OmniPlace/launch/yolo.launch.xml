@@ -35,6 +35,7 @@
     <node pkg="OmniPlace" exec="grasp_node">
         <param name="weights_file" value="$(var weights_file)" />
         <param name="scene_file" value="$(find-pkg-share OmniPlace)/config/table_scene.yaml"/>
+        <param name="home_path" value="$(find-pkg-share OmniPlace)/config/robot_config.yaml"/>
     </node>
 
 </launch>

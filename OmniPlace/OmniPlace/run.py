@@ -46,6 +46,10 @@ class GraspObject(Node):
         self.declare_parameter('scene_file', '')
         self.scene_path = (self.get_parameter('scene_file')
                            .get_parameter_value().string_value)
+        
+        self.declare_parameter('home_path', '')
+        self.home_path = (self.get_parameter('home_path')
+                           .get_parameter_value().string_value)
 
         self.get_logger().info(f'Using scene file: {self.scene_path}')
 
@@ -116,6 +120,8 @@ class GraspObject(Node):
         return response
     
     async def pick_cb(self, request, response):
+        # move to home position before scan
+        await self.mpi.plan_path_named_pose(None,self.home_path,'home',execute=True)
         # Fresh scan before every pick session
         self.init_cb(Trigger.Request(), Trigger.Response())
 
@@ -153,13 +159,7 @@ class GraspObject(Node):
     
     async def execute_task(self, obj, target):
         try:
-            home_config = {'fer_joint1': 0.0,
-                           'fer_joint2': -0.785,
-                           'fer_joint3': 0.0,
-                           'fer_joint4': -2.356,
-                           'fer_joint5': 0.0,
-                           'fer_joint6': 1.571,
-                           'fer_joint7': 0.785}
+
             # extract object and target poses
             obj_pose = obj['pose'].pose
             obj_top_z = obj_pose.position.z + obj['size'][2]/2
@@ -172,7 +172,7 @@ class GraspObject(Node):
             pose_10 = Pose()
             pose_10.position.x = obj_pose.position.x
             pose_10.position.y = obj_pose.position.y
-            pose_10.position.z = obj_top_z + 0.2
+            pose_10.position.z = obj_top_z + 0.1
             pose_10.orientation = self.rotate_to_finger_frame(obj_pose.orientation)
 
             # Grasp object pose
@@ -186,14 +186,14 @@ class GraspObject(Node):
             pose_30 = Pose()
             pose_30.position.x = target_pose.position.x
             pose_30.position.y = target_pose.position.y
-            pose_30.position.z = target_top_z + 0.2
+            pose_30.position.z = target_top_z + 0.1
             pose_30.orientation = pose_10.orientation
 
             # Match target orientation
             pose_40 = Pose()
             pose_40.position.x = target_pose.position.x
             pose_40.position.y = target_pose.position.y
-            pose_40.position.z = target_top_z + 0.2
+            pose_40.position.z = target_top_z + 0.1
             pose_40.orientation = pose_10.orientation #self.rotate_to_finger_frame(target_pose.orientation)
 
             # Final placement pose
@@ -237,9 +237,6 @@ class GraspObject(Node):
             self.get_logger().info('detaching object')
             self.mpi.scene.detach_object(f"object_{obj['yolo_id']}_{obj['act_id']}")
             self.get_logger().info('object detached')
-
-            #self.get_logger().info('moving to home pose')
-            #await self.mpi.plan_path_joint(home_config, execute=True)
             
             return True
         except Exception as e:
