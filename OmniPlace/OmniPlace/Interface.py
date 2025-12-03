@@ -237,10 +237,10 @@ class MotionPlanningInterface:
             An enum indicating the success or failure of the gripper operation.
 
         """
-        return await self.planner.set_gripper('open')
+        return await self.planner.move_gripper(0.075)
 
-    async def close_gripper(self):
-        """
+    async def close_gripper(self, width):
+        """ 
         Close the gripper.
 
         Returns
@@ -249,4 +249,4 @@ class MotionPlanningInterface:
             An enum indicating the success or failure of the gripper operation.
 
         """
-        return await self.planner.set_gripper('close')
+        return await self.planner.move_gripper(width)

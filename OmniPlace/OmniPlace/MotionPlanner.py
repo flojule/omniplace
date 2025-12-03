@@ -95,6 +95,11 @@ class MotionPlanner():
             self.node, ExecuteTrajectory,
             '/execute_trajectory',
             callback_group=MutuallyExclusiveCallbackGroup())
+        self.gripper_client = ActionClient(
+            self.node, 
+            Move,
+            '/fer_gripper/move',
+            callback_group=MutuallyExclusiveCallbackGroup())
         if not self.plan_client.wait_for_server(timeout_sec=10):
             raise RuntimeError('move_action action server not ready')
         if not self.cart_client.wait_for_service(timeout_sec=10):
@@ -102,6 +107,9 @@ class MotionPlanner():
                                'after 10s')
         if not self.execute_client.wait_for_server(timeout_sec=10):
             raise RuntimeError('execute_trajectory server not available '
+                               'after 10s')
+        if not self.gripper_client.wait_for_server(timeout_sec=10):
+            raise RuntimeError('gripper_client server not available '
                                'after 10s')
 
     async def _get_start_state_from_pose(self, start_pose: Pose
