@@ -255,8 +255,8 @@ class GraspObject(Node):
             await self.fr_robot_state.end_effector_pose()
             await self.mpi.plan_path_pose(pose_40, execute=True)
 
-            self.get_logger().info(f'[{name}] Moving to place pose {pose_50}')
-            await self.mpi.plan_path_pose(pose_50, execute=True)
+            #self.get_logger().info(f'[{name}] Moving to place pose {pose_50}')
+            #await self.mpi.plan_path_pose(pose_50, execute=True)
 
             self.get_logger().info(f'[{name}] Opening gripper to release')
             await self.fr_robot_state.end_effector_pose()
