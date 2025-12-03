@@ -38,6 +38,8 @@ from shape_msgs.msg import SolidPrimitive
 
 from trajectory_msgs.msg import JointTrajectoryPoint
 
+from franka_msgs.action import Move
+
 import yaml
 
 
@@ -685,6 +687,14 @@ class MotionPlanner():
         # write new data to the file
         with open(config_path, 'w') as f:
             yaml.safe_dump(all_configs, f)
+    
+    async def move_gripper(self, width: float, speed: float = 0.1
+                           ) -> MoveItErrorCodes:
+        goal_msg = Move.Goal()
+        goal_msg.width = width
+        goal_msg.speed = speed
+        result = await self.gripper_client.send_goal_async(goal_msg)
+        return result
 
     async def set_gripper(self, gripper_state: str) -> MoveItErrorCodes:
         """
