@@ -238,7 +238,7 @@ class GraspObject(Node):
             self.get_logger().info(f"object orientation post rotation {roll}, {pitch}, {yaw}")
 
             self.get_logger().info(f'[{name}] Opening gripper')
-            await self.mpi.set_gripper_franka(width=0.035, speed=0.05, adaptive_stop=False)
+            await self.mpi.set_gripper_franka(width=0.05, speed=0.05, adaptive_stop=False)
 
             # move robot directly over object
             self.get_logger().info(f'[{name}] Moving to above object pose')
@@ -266,7 +266,7 @@ class GraspObject(Node):
             await self.mpi.plan_path_pose(pose_50, execute=True)
 
             self.get_logger().info(f'[{name}] Opening gripper to release')
-            await self.mpi.set_gripper_franka(width=0.035, speed=0.05, adaptive_stop=False)
+            await self.mpi.set_gripper_franka(width=0.05, speed=0.05, adaptive_stop=False)
 
             self.get_logger().info('detaching object')
             self.mpi.scene.detach_object(f"object_{obj['yolo_id']}_{obj['act_id']}")
