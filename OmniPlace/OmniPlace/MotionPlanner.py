@@ -798,3 +798,60 @@ class MotionPlanner():
         goal_handle = await self.execute_client.send_goal_async(goal)
         result = await goal_handle.get_result_async()
         return result.result
+    
+    def _on_gripper_feedback(self, feedback_msg):
+            """Detect when width stops changing, then cancel move."""
+            if not self._adaptive_active:
+                return
+
+            width = feedback_msg.feedback.width
+            now = time.time()
+
+            if self._last_width is None:
+                self._last_width, self._last_time = width, now
+                return
+
+            # check if still changing
+            if abs(width - self._last_width) > 1e-4:
+                self._last_width, self._last_time = width, now
+                return
+
+            # stable for >0.4s → stop
+            if (now - self._last_time) > 0.4:
+                self.node.get_logger().info("[Gripper] Contact detected — stopping.")
+                self._adaptive_active = False
+                if self._active_handle:
+                    self._active_handle.cancel_goal_async()
+            
+      
+    async def set_gripper_franka(self, width: float = 0.0,
+                                speed: float = 0.05,
+                                adaptive_stop: bool = True):
+        """
+        Adaptive close: if width==0 and adaptive_stop=True, the gripper closes
+        until the measured width stops changing, then auto-stops.
+        """
+        goal = Move.Goal()
+        goal.width = width
+        goal.speed = speed
+
+        # reset state
+        self._adaptive_active = adaptive_stop and (width == 0.0)
+        self._last_width = None
+        self._last_time = None
+
+        self.node.get_logger().info(
+            f"[Gripper] Sending goal (width={width:.3f}, speed={speed:.3f}, adaptive={self._adaptive_active})"
+        )
+
+        goal_handle = await self.gripper_client.send_goal_async(
+            goal, feedback_callback=self._on_gripper_feedback
+        )
+        self._active_handle = goal_handle
+
+        # wait for the action to complete or be cancelled
+        result = await goal_handle.get_result_async()
+        self.node.get_logger().info(f"[Gripper] Result: {result.status}")
+        self._adaptive_active = False
+        self._active_handle = None
+        return result   
