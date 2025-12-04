@@ -178,9 +178,11 @@ class GraspObject(Node):
     
     async def execute_task(self, obj, target):
         try:
-            # extract object and target poses
+            # extract initial object and target poses
+            # these are initial object poses (will move when obj is grasped)
             obj_pose = obj['pose'].pose
             obj_top_z = obj_pose.position.z + obj['size'][2]/2
+            # target poses are fixed (robot doesn't move them)
             target_pose = target['pose'].pose
             target_top_z = target_pose.position.z + target['size'][2]/2
             name = f"{obj['yolo_id']}_{obj['act_id']}"
@@ -190,76 +192,66 @@ class GraspObject(Node):
             pose_10 = Pose()
             pose_10.position.x = obj_pose.position.x
             pose_10.position.y = obj_pose.position.y
-            pose_10.position.z = obj_top_z + 0.1
-            pose_10.position.z = obj_top_z + 0.1
+            pose_10.position.z = obj_top_z + 0.1  # move 10 cm above object
             pose_10.orientation = self.rotate_to_finger_frame(obj_pose.orientation)
 
             # Grasp object pose
             pose_20 = Pose()
             pose_20.position.x = obj_pose.position.x
             pose_20.position.y = obj_pose.position.y
-            pose_20.position.z = obj_top_z - 0.01
+            pose_20.position.z = obj_top_z - 0.01  # grasp 1cm below top of the object
             pose_20.orientation = pose_10.orientation
 
             # Above target destination
             pose_30 = Pose()
             pose_30.position.x = target_pose.position.x
             pose_30.position.y = target_pose.position.y
-            pose_30.position.z = target_top_z + 0.1
-            pose_30.position.z = target_top_z + 0.1
+            pose_30.position.z = target_top_z + 0.2  # move 20 cm above target
             pose_30.orientation = pose_10.orientation
 
             # Match target orientation
             pose_40 = Pose()
             pose_40.position.x = target_pose.position.x
             pose_40.position.y = target_pose.position.y
-            pose_40.position.z = target_top_z + 0.1
+            pose_40.position.z = target_top_z + 0.2  # 20 cm above the target
             pose_40.orientation = self.rotate_to_finger_frame(target_pose.orientation)
 
             # Final placement pose
             pose_50 = Pose()
             pose_50.position.x = target_pose.position.x
             pose_50.position.y = target_pose.position.y
-            pose_50.position.z = target_top_z + 0.02
+            pose_50.position.z = target_top_z + 0.1
             pose_50.orientation = pose_40.orientation
 
             self.get_logger().info(f'[{name}] Opening gripper')
-            await self.fr_robot_state.end_effector_pose()
             await self.mpi.open_gripper()
 
             # move robot directly over object
             self.get_logger().info(f'[{name}] Moving to above object pose')
-            await self.fr_robot_state.end_effector_pose()
             await self.mpi.plan_path_pose(pose_10, execute=True)
 
             self.get_logger().info(f'[{name}] Moving to grasp object pose {pose_20.position.z}')
-            await self.fr_robot_state.end_effector_pose()
             await self.mpi.plan_cartesian_path(pose_20, execute=True)
             
             self.get_logger().info('attaching object')
             self.mpi.scene.attach_object(f"object_{obj['yolo_id']}_{obj['act_id']}")
             
             self.get_logger().info(f'[{name}] Closing gripper {obj['size'][1] - 0.005}')
-            await self.fr_robot_state.end_effector_pose()
             await self.mpi.close_gripper(obj['size'][1] - 0.005)
 
             self.get_logger().info(f'[{name}] Lifting object')
-            await self.fr_robot_state.end_effector_pose()
             await self.mpi.plan_path_pose(pose_10, execute=True)
 
             self.get_logger().info(f'[{name}] Moving above target')
-            await self.fr_robot_state.end_effector_pose()
             await self.mpi.plan_path_pose(pose_30, execute=True)
 
-            self.get_logger().info(f'[{name}] Matching target orientation')
-            await self.fr_robot_state.end_effector_pose()
+            self.get_logger().info(f'[{name}] Matching target orientation {pose_40}')
             await self.mpi.plan_path_pose(pose_40, execute=True)
 
-            #self.get_logger().info(f'[{name}] Moving to place pose {pose_50}')
-            #await self.mpi.plan_path_pose(pose_50, execute=True)
+            self.get_logger().info(f'[{name}] Moving to place pose {pose_50}')
+            await self.mpi.plan_path_pose(pose_50, execute=True)
 
             self.get_logger().info(f'[{name}] Opening gripper to release')
-            await self.fr_robot_state.end_effector_pose()
             await self.mpi.open_gripper()
 
             self.get_logger().info('detaching object')
@@ -267,7 +259,6 @@ class GraspObject(Node):
             self.get_logger().info('object detached')
 
             self.get_logger().info('moving to home pose')
-            await self.fr_robot_state.end_effector_pose()
             await self.mpi.plan_path_named_pose(None, self.home_path, 'home',
                                                 execute=True)
             
