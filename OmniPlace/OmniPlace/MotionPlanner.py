@@ -279,6 +279,12 @@ class MotionPlanner():
         goal_msg.planning_options.plan_only = not execute
         goal_handle = await self.plan_client.send_goal_async(goal_msg)
         result = await goal_handle.get_result_async()
+
+        if result.result.error_code.val != MoveItErrorCodes.SUCCESS:
+            self.node.get_logger().error(
+                f"[plan_path_joint] Planning failed with error code: "
+                f"{result.result.error_code.val}"
+            )
         # save the path
         if save and path_name is not None:
             self.save_plan(result.result, path_name)
@@ -410,6 +416,12 @@ class MotionPlanner():
         goal_msg.planning_options.plan_only = not execute
         goal_handle = await self.plan_client.send_goal_async(goal_msg)
         result = await goal_handle.get_result_async()
+
+        if result.result.error_code.val != MoveItErrorCodes.SUCCESS:
+            self.node.get_logger().error(
+                f"[plan_path_pose] Planning failed with error code: "
+                f"{result.result.error_code.val}"
+            )
         # save the path
         if save and path_name is not None:
             self.save_plan(result.result, path_name)
