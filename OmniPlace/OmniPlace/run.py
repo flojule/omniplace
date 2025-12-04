@@ -15,8 +15,6 @@ from geometry_msgs.msg import Quaternion, PoseStamped
 import numpy as np
 from moveit_msgs.srv import GetPlanningScene
 
-from copy import deepcopy
-
 
 class GraspObject(Node):
 
@@ -222,6 +220,22 @@ class GraspObject(Node):
             pose_50.position.y = target_pose.position.y
             pose_50.position.z = target_top_z + 0.1
             pose_50.orientation = pose_40.orientation
+            q = obj_pose.orientation
+            quat = [q.x, q.y, q.z, q.w]
+            roll, pitch, yaw = euler_from_quaternion(quat)
+            self.get_logger().info(f"object orientation pre rotation {roll}, {pitch}, {yaw}")
+            q = pose_10.orientation
+            quat = [q.x, q.y, q.z, q.w]
+            roll, pitch, yaw = euler_from_quaternion(quat)
+            self.get_logger().info(f"object orientation post rotation {roll}, {pitch}, {yaw}")
+            q = target_pose.orientation
+            quat = [q.x, q.y, q.z, q.w]
+            roll, pitch, yaw = euler_from_quaternion(quat)
+            self.get_logger().info(f"target orientation pre rotation{roll}, {pitch}, {yaw}")
+            q = pose_40.orientation
+            quat = [q.x, q.y, q.z, q.w]
+            roll, pitch, yaw = euler_from_quaternion(quat)
+            self.get_logger().info(f"object orientation post rotation {roll}, {pitch}, {yaw}")
 
             self.get_logger().info(f'[{name}] Opening gripper')
             await self.mpi.open_gripper()
@@ -257,6 +271,7 @@ class GraspObject(Node):
             self.get_logger().info('detaching object')
             self.mpi.scene.detach_object(f"object_{obj['yolo_id']}_{obj['act_id']}")
             self.get_logger().info('object detached')
+            
 
             self.get_logger().info('moving to home pose')
             await self.mpi.plan_path_named_pose(None, self.home_path, 'home',

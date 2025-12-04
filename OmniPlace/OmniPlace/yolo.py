@@ -101,12 +101,15 @@ class YoloDetector():
     def log_item(self, prefix: str, item: dict):
         """Log a single detection"""
         pos = item['pose'].pose.position
+        ori = item['pose'].pose.orientation
         size = item['size']
+        angle = item['angle_rad']
         self.node.get_logger().info(
             f"{prefix} yolo_id={item['yolo_id']}, "
             f"type={item['type']}, act_id={item['act_id']}, "
-            f"pos=({pos.x:.3f}, {pos.y:.3f}, {pos.z:.3f}), "
-            f"size=(w={size[0]:.3f}, h={size[1]:.3f}, z_height={size[2]:.3f})"
+            f"pos=({pos.x:.3f}, {pos.y:.3f}, {pos.z:.3f}) ori=({ori.x:.3f}, {ori.y:.3f}, {ori.z:.3f} {ori.w:.3f}), "
+            f"size=(w={size[0]:.3f}, h={size[1]:.3f}, z_height={size[2]:.3f}),"
+            f"angle={angle}",
         )
 
     
@@ -279,7 +282,7 @@ class YoloDetector():
             theta_deg = math.degrees(theta_rad)
 
             obj_depth_m, obj_height_m = self.get_depth(self.depth_frame, xc, yc, w, h)
-            self.node.get_logger().info(f"{obj_depth_m} {obj_height_m}")
+            self.node.get_logger().info(f"{obj_depth_m} {obj_height_m} {theta_deg}")
 
             #self.node.get_logger().info(f"Bounding Box {i}: center= ({xc},{yc}), w={w}, h={h}, angle={theta_deg:.1f}°")
             cls_id = int(obb.cls[0])
