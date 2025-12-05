@@ -274,7 +274,7 @@ class YoloDetector():
         for i, obb in enumerate(obb_list):
             conf = float(obb.conf[0])
 
-            if conf < 0.8:
+            if conf < 0.65:
                 continue
 
             xc, yc, w, h, theta_rad = obb.xywhr[0].tolist()
@@ -568,6 +568,12 @@ class YoloDetector():
             angles = np.array([g['angle_rad'] for g in group], dtype=float)
             med['angle_rad'] = float(np.median(angles))
 
+        if self.debug:
+            self.node.get_logger().info("Final detections after grouping & typing:")
+            for i, obj in enumerate(self.final_detections):
+                self.log_item(f"FINAL[{i}]", obj)
+
+
         # act_id remains None (assigned later)
         return med
 
@@ -761,3 +767,23 @@ class YoloDetector():
         # if we exit the loop, we failed
         self.node.get_logger().error("[calib] FAILED: no valid TF base <- camera_link within timeout")
         return False
+    
+
+    def log_item(self, prefix: str, item: dict):
+        """Log a single detection"""
+        pos = item['pose'].pose.position
+        ori = item['pose'].pose.orientation
+        size = item['size']
+        angle_rad = item.get('angle_rad', 0.0)
+        angle_deg = math.degrees(angle_rad)
+
+        self.node.get_logger().info(
+            f"{prefix} yolo_id={item['yolo_id']}, "
+            f"type={item['type']}, act_id={item['act_id']}, "
+            f"pos=({pos.x:.3f}, {pos.y:.3f}, {pos.z:.3f}) "
+            f"ori=({ori.x:.3f}, {ori.y:.3f}, {ori.z:.3f} {ori.w:.3f}), "
+            f"size=(w={size[0]:.3f}, h={size[1]:.3f}, z_height={size[2]:.3f}), "
+            f"angle={angle_rad:.3f} rad ({angle_deg:.1f} deg)"
+        )
+
+    
