@@ -173,29 +173,7 @@ class GraspObject(Node):
                 and obj["yolo_id"] == tgt["yolo_id"]
             ):
                 return tgt
-
-    async def construct_joint_input(self, start_pose: Pose):
-        start_pose_stamped = PoseStamped()
-        start_pose_stamped.pose = start_pose
-        start_pose_stamped.header.stamp = self.get_clock().now().to_msg()
-        start_pose_stamped.header.frame_id = "base"
-        # Compute IK
-        ik_result = await self.fr_robot_state.compute_ik(
-            start_pose_stamped,
-            ik_link_name="fer_hand_tcp",
-            group_name="fer_manipulator",
-            joint_state=None,
-        )
-
-        # Fallback if IK fails
-        if ik_result is None or ik_result.error_code.val != 1:
-            self.get_logger().info(
-                f"ik failed to find solution from \
-                    start pose: {start_pose}"
-            )
-            return None
-        return ik_result.solution.joint_state
-
+    
     async def execute_task(self, obj, target):
         try:
             # extract initial object and target poses
@@ -203,9 +181,9 @@ class GraspObject(Node):
             obj_pose = obj["pose"].pose
             obj_top_z = obj_pose.position.z + obj["size"][2] / 2
             # target poses are fixed (robot doesn't move them)
-            target_pose = target["pose"].pose
-            target_top_z = target_pose.position.z + target["size"][2] / 2
-            name = f"{obj['yolo_id']}_{obj['act_id']}"
+            target_pose = target['pose'].pose
+            target_top_z = target_pose.position.z + target['size'][2]/2
+            name = f"{obj['type']}_{obj['yolo_id']}_{obj['act_id']}"
             # set intermediate poses to move to
 
             # Above object

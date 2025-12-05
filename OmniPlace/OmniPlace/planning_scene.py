@@ -120,6 +120,9 @@ class PlanningScene:
         name (str): Name of the box.
 
         """
+        if name in self.attached_objects:
+            self.detach_object(name)
+
         ps = PS_msg()
         ps.is_diff = True
 
@@ -146,9 +149,8 @@ class PlanningScene:
         """
         ps = PS_msg()
         ps.is_diff = True
-
+        ps.robot_state.is_diff = True 
         box_object = self.objects[name]
-
         # add to AttachedCollisionObject
         attached_object = AttachedCollisionObject()
         attached_object.link_name = 'fer_hand_tcp'
@@ -186,11 +188,10 @@ class PlanningScene:
         ps.is_diff = True
 
         attached_object = self.attached_objects[name]
-
         # add to CollisionObject
         box_object = attached_object.object
         box_object.operation = CollisionObject.ADD
-
+        ps.robot_state.is_diff = True
         # remove from AttachedCollisionObject
         removed_object = AttachedCollisionObject()
         removed_object.object.id = name
@@ -231,7 +232,7 @@ class PlanningScene:
                 dim_ = box['dimensions']
                 dimensions = [dim_['x'], dim_['y'], dim_['z']]
                 self.add_box(name, pose, dimensions, is_constant=True)
-
+    '''
     def objects_callback(self, msg: MarkerArray):
         """
         Callback for YOLO detected objects.
@@ -269,11 +270,15 @@ class PlanningScene:
         existing_ids = set(self.targets.keys())
         for name in existing_ids - detected_ids:
             self.remove_box(name)
-
+    '''
     def refresh_scene(self):
         """Refresh the planning scene based on detected objects."""
         self.node.get_logger().info('refreshing scene...')
         names = self.objects.keys() | self.targets.keys()
+
+        for name in list(self.attached_objects.keys()):
+            self.detach_object(name)
+    
         for name in names:
             self.remove_box(name)  # remove all existing objects
 
