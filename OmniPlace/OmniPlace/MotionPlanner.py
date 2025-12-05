@@ -822,6 +822,7 @@ class MotionPlanner:
             return
 
         width = feedback_msg.feedback.current_width
+        self.node.get_logger().info(f"width {width}")
 
         now = time.time()
 
@@ -872,7 +873,7 @@ class MotionPlanner:
         self._adaptive_active = False
         self._active_handle = None
         # send final goal only for close actions
-        if adaptive_stop:
+        if adaptive_stop and self._last_width is not None:
             goal.width = self._last_width - 0.005
             self.node.get_logger().info("[Gripper] closing 2nd time")
             await self.gripper_client.send_goal_async(goal)

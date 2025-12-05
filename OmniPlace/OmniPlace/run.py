@@ -2,7 +2,7 @@
 
 import numpy as np
 import rclpy
-from geometry_msgs.msg import Pose, PoseStamped, Quaternion
+from geometry_msgs.msg import Pose, Quaternion
 from moveit_msgs.action import MoveGroup
 from moveit_msgs.srv import GetPlanningScene
 from rclpy.action import ActionClient
@@ -84,7 +84,7 @@ class GraspObject(Node):
 
     async def open_gripper(self):
         result = await self.mpi.set_gripper_franka(
-            width=0.06, speed=0.05, adaptive_stop=False
+            width=0.07, speed=0.05, adaptive_stop=False
         )
         return result
 
@@ -173,7 +173,7 @@ class GraspObject(Node):
                 and obj["yolo_id"] == tgt["yolo_id"]
             ):
                 return tgt
-    
+
     async def execute_task(self, obj, target):
         try:
             # extract initial object and target poses
@@ -181,8 +181,8 @@ class GraspObject(Node):
             obj_pose = obj["pose"].pose
             obj_top_z = obj_pose.position.z + obj["size"][2] / 2
             # target poses are fixed (robot doesn't move them)
-            target_pose = target['pose'].pose
-            target_top_z = target_pose.position.z + target['size'][2]/2
+            target_pose = target["pose"].pose
+            target_top_z = target_pose.position.z + target["size"][2] / 2
             name = f"{obj['type']}_{obj['yolo_id']}_{obj['act_id']}"
             # set intermediate poses to move to
 
@@ -218,7 +218,7 @@ class GraspObject(Node):
             pose_50 = Pose()
             pose_50.position.x = target_pose.position.x
             pose_50.position.y = target_pose.position.y
-            pose_50.position.z = target_top_z + 0.1
+            pose_50.position.z = target_top_z + 0.05
             pose_50.orientation = pose_40.orientation
             q = obj_pose.orientation
             quat = [q.x, q.y, q.z, q.w]
@@ -262,30 +262,30 @@ class GraspObject(Node):
 
             self.get_logger().info(f"[{name}] Closing gripper")
             await self.close_gripper()
+            self.get_logger().info(f"[{name}] gripper closed")
+            self.get_logger().info(f"[{name}] Lifting object")
+            await self.mpi.plan_path_pose(pose_10, execute=True)
 
-            # self.get_logger().info(f"[{name}] Lifting object")
-            # await self.mpi.plan_path_pose(pose_10, execute=True)
+            self.get_logger().info(f"[{name}] Moving above target")
+            await self.mpi.plan_path_pose(pose_30, execute=True)
 
-            # self.get_logger().info(f"[{name}] Moving above target")
-            # await self.mpi.plan_path_pose(pose_30, execute=True)
+            self.get_logger().info(f"[{name}] Matching target orientation {pose_40}")
+            await self.mpi.plan_path_pose(pose_40, execute=True)
 
-            # self.get_logger().info(f"[{name}] Matching target orientation {pose_40}")
-            # await self.mpi.plan_path_pose(pose_40, execute=True)
+            self.get_logger().info(f"[{name}] Moving to place pose {pose_50}")
+            await self.mpi.plan_path_pose(pose_50, execute=True)
 
-            # self.get_logger().info(f"[{name}] Moving to place pose {pose_50}")
-            # await self.mpi.plan_path_pose(pose_50, execute=True)
+            self.get_logger().info(f"[{name}] Opening gripper to release")
+            await self.open_gripper()
 
-            # self.get_logger().info(f"[{name}] Opening gripper to release")
-            # await self.open_gripper()
+            self.get_logger().info("detaching object")
+            self.mpi.scene.detach_object(f"object_{obj['yolo_id']}_{obj['act_id']}")
+            self.get_logger().info("object detached")
 
-            # self.get_logger().info("detaching object")
-            # self.mpi.scene.detach_object(f"object_{obj['yolo_id']}_{obj['act_id']}")
-            # self.get_logger().info("object detached")
-
-            # self.get_logger().info("moving to home pose")
-            # await self.mpi.plan_path_named_pose(
-            #     None, self.home_path, "home", execute=True
-            # )
+            self.get_logger().info("moving to home pose")
+            await self.mpi.plan_path_named_pose(
+                None, self.home_path, "home", execute=True
+            )
 
             return True
         except Exception as e:
