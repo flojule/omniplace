@@ -114,7 +114,6 @@ class GraspObject(Node):
         # move robot to home
         await self.mpi.plan_path_named_pose(None, self.home_path, 'home',
                                             execute=True)
-        self.mpi.scene.refresh_scene()
         # Fresh scan before every pick session
         self.init_calibration_cb(Trigger.Request(), Trigger.Response())
         self.yolo_cb(Trigger.Request(), Trigger.Response())
@@ -154,26 +153,6 @@ class GraspObject(Node):
                     and obj['yolo_id'] == tgt['yolo_id']):
                 return tgt
     
-    async def construct_joint_input(self, start_pose: Pose):
-        start_pose_stamped = PoseStamped()
-        start_pose_stamped.pose = start_pose
-        start_pose_stamped.header.stamp = self.get_clock().now().to_msg()
-        start_pose_stamped.header.frame_id = 'base'
-        # Compute IK
-        ik_result = await self.fr_robot_state.compute_ik(
-            start_pose_stamped,
-            ik_link_name='fer_hand_tcp',
-            group_name='fer_manipulator',
-            joint_state=None)
-
-        # Fallback if IK fails
-        if ik_result is None or ik_result.error_code.val != 1:
-            self.get_logger().info(
-                f'ik failed to find solution from \
-                    start pose: {start_pose}')
-            return None
-        return ik_result.solution.joint_state
-    
     async def execute_task(self, obj, target):
         try:
             # extract initial object and target poses
@@ -183,7 +162,7 @@ class GraspObject(Node):
             # target poses are fixed (robot doesn't move them)
             target_pose = target['pose'].pose
             target_top_z = target_pose.position.z + target['size'][2]/2
-            name = f"{obj['yolo_id']}_{obj['act_id']}"
+            name = f"{obj['type']}_{obj['yolo_id']}_{obj['act_id']}"
             # set intermediate poses to move to
 
             # Above object
@@ -239,19 +218,19 @@ class GraspObject(Node):
 
             self.get_logger().info(f'[{name}] Opening gripper')
             await self.mpi.open_gripper()
-
+            
             # move robot directly over object
             self.get_logger().info(f'[{name}] Moving to above object pose')
             await self.mpi.plan_path_pose(pose_10, execute=True)
 
             self.get_logger().info(f'[{name}] Moving to grasp object pose {pose_20.position.z}')
-            await self.mpi.plan_cartesian_path(pose_20, execute=True)
+            await self.mpi.plan_path_pose(pose_20, execute=True)
             
             self.get_logger().info('attaching object')
             self.mpi.scene.attach_object(f"object_{obj['yolo_id']}_{obj['act_id']}")
             
             self.get_logger().info(f'[{name}] Closing gripper {obj['size'][1] - 0.005}')
-            await self.mpi.close_gripper(obj['size'][1] - 0.005)
+            await self.mpi.close_gripper(obj['size'][1] - 0.01)
 
             self.get_logger().info(f'[{name}] Lifting object')
             await self.mpi.plan_path_pose(pose_10, execute=True)
