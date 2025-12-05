@@ -204,46 +204,28 @@ class GraspObject(Node):
             pose_30 = Pose()
             pose_30.position.x = target_pose.position.x
             pose_30.position.y = target_pose.position.y
-            pose_30.position.z = target_top_z + 0.2  # move 20 cm above target
+            pose_30.position.z = (
+                target_top_z + obj_top_z + 0.1
+            )  # move 20 cm above target
             pose_30.orientation = pose_10.orientation
 
+            # destination
             # Match target orientation
             pose_40 = Pose()
             pose_40.position.x = target_pose.position.x
             pose_40.position.y = target_pose.position.y
-            pose_40.position.z = target_top_z + 0.2  # 20 cm above the target
+            pose_40.position.z = target_top_z + obj_top_z + 0.1
             pose_40.orientation = self.rotate_to_finger_frame(target_pose.orientation)
 
             # Final placement pose
             pose_50 = Pose()
             pose_50.position.x = target_pose.position.x
             pose_50.position.y = target_pose.position.y
-            pose_50.position.z = target_top_z + 0.05
+            pose_50.position.z = target_top_z + obj_top_z + 0.005
             pose_50.orientation = pose_40.orientation
-            q = obj_pose.orientation
-            quat = [q.x, q.y, q.z, q.w]
-            roll, pitch, yaw = euler_from_quaternion(quat)
-            self.get_logger().info(
-                f"object orientation pre rotation {roll}, {pitch}, {yaw}"
-            )
-            q = pose_10.orientation
-            quat = [q.x, q.y, q.z, q.w]
-            roll, pitch, yaw = euler_from_quaternion(quat)
-            self.get_logger().info(
-                f"object orientation post rotation {roll}, {pitch}, {yaw}"
-            )
-            q = target_pose.orientation
-            quat = [q.x, q.y, q.z, q.w]
-            roll, pitch, yaw = euler_from_quaternion(quat)
-            self.get_logger().info(
-                f"target orientation pre rotation{roll}, {pitch}, {yaw}"
-            )
-            q = pose_40.orientation
-            quat = [q.x, q.y, q.z, q.w]
-            roll, pitch, yaw = euler_from_quaternion(quat)
-            self.get_logger().info(
-                f"object orientation post rotation {roll}, {pitch}, {yaw}"
-            )
+
+            # Match target orientation
+            pose_60 = pose_40
 
             self.get_logger().info(f"[{name}] Opening gripper")
             await self.open_gripper()
@@ -281,6 +263,9 @@ class GraspObject(Node):
             self.get_logger().info("detaching object")
             self.mpi.scene.detach_object(f"object_{obj['yolo_id']}_{obj['act_id']}")
             self.get_logger().info("object detached")
+
+            self.get_logger().info(f"[{name}] Moving above target {pose_60}")
+            await self.mpi.plan_cartesian_path(pose_60, execute=True)
 
             self.get_logger().info("moving to home pose")
             await self.mpi.plan_path_named_pose(

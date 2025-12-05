@@ -876,6 +876,6 @@ class MotionPlanner:
         if adaptive_stop and self._last_width is not None:
             goal.width = self._last_width - 0.005
             self.node.get_logger().info("[Gripper] closing 2nd time")
-            await self.gripper_client.send_goal_async(goal)
+            result = await self.gripper_client.send_goal_async(goal)
             self.node.get_logger().info("[Gripper] closing done")
         return result
