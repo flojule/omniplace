@@ -1,26 +1,28 @@
 """Integration Script"""
+
+import numpy as np
 import rclpy
+from geometry_msgs.msg import Pose, Quaternion
+from moveit_msgs.action import MoveGroup
+from moveit_msgs.srv import GetPlanningScene
+from rclpy.action import ActionClient
+from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.node import Node
 from std_srvs.srv import Trigger
-from geometry_msgs.msg import Pose
-from OmniPlace.yolo import YOLO_STATE, YoloDetector
-from OmniPlace.Interface import MotionPlanningInterface
-from OmniPlace.robot_state import RobotState as frRobotState
-from OmniPlace.planning_scene import PlanningScene
-from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
-from rclpy.action import ActionClient
-from moveit_msgs.action import MoveGroup
 from tf_transformations import euler_from_quaternion, quaternion_from_euler
 from geometry_msgs.msg import Quaternion, PoseStamped
 import numpy as np
 from moveit_msgs.srv import GetPlanningScene
 import math
+from OmniPlace.Interface import MotionPlanningInterface
+from OmniPlace.planning_scene import PlanningScene
+from OmniPlace.robot_state import RobotState as frRobotState
+from OmniPlace.yolo import YOLO_STATE, YoloDetector
 
 
 class GraspObject(Node):
-
     def __init__(self):
-        super().__init__('grasp_object')
+        super().__init__("grasp_object")
         self.objects = []
         self.targets = []
         self.detections = []
@@ -30,7 +32,7 @@ class GraspObject(Node):
 
         self.yolo = YoloDetector(self, callback_group=self.yolo_group)
 
-        client = ActionClient(self, MoveGroup, '/move_action')
+        client = ActionClient(self, MoveGroup, "/move_action")
 
         while not client.wait_for_server(timeout_sec=1.0):
             self.get_logger().warn("move_action not ready... retrying...")
@@ -40,24 +42,34 @@ class GraspObject(Node):
         self.fr_robot_state = frRobotState(self)
 
         self.planning_scene = PlanningScene(self)
-        self.init_callibration = self.create_service(Trigger, 'init_calibration', self.init_calibration_cb, callback_group=self.srv_group)
-        self.init_scan_srv = self.create_service(Trigger, 'init', self.yolo_cb, callback_group=self.srv_group)
-        self.pick_srv = self.create_service(Trigger, 'pick', self.pick_cb, callback_group=self.srv_group)
+        self.init_callibration = self.create_service(
+            Trigger,
+            "init_calibration",
+            self.init_calibration_cb,
+            callback_group=self.srv_group,
+        )
+        self.init_scan_srv = self.create_service(
+            Trigger, "init", self.yolo_cb, callback_group=self.srv_group
+        )
+        self.pick_srv = self.create_service(
+            Trigger, "pick", self.pick_cb, callback_group=self.srv_group
+        )
 
-        self.declare_parameter('scene_file', '')
-        self.scene_path = (self.get_parameter('scene_file')
-                           .get_parameter_value().string_value)
-        self.declare_parameter('home_file', '')
-        self.home_path = (self.get_parameter('home_file')
-                           .get_parameter_value().string_value)
-        self.get_logger().info(f'Using scene file: {self.scene_path}')
+        self.declare_parameter("scene_file", "")
+        self.scene_path = (
+            self.get_parameter("scene_file").get_parameter_value().string_value
+        )
+        self.declare_parameter("home_file", "")
+        self.home_path = (
+            self.get_parameter("home_file").get_parameter_value().string_value
+        )
+        self.get_logger().info(f"Using scene file: {self.scene_path}")
 
-        self.get_scene = self.create_client(GetPlanningScene,
-                                            'get_planning_scene')
+        self.get_scene = self.create_client(GetPlanningScene, "get_planning_scene")
         while not self.get_scene.wait_for_service(timeout_sec=1.0):
-            self.get_logger().info('Waiting for planning scene service...')
+            self.get_logger().info("Waiting for planning scene service...")
 
-        self.get_logger().info('Loading planning scene from YAML...')
+        self.get_logger().info("Loading planning scene from YAML...")
         self.mpi.scene.load_planning_scene(self.scene_path)
 
     def wrap_pi(self, a: float) -> float:
@@ -85,22 +97,33 @@ class GraspObject(Node):
         return self.wrap_pi(best_yaw)
 
     def init_calibration_cb(self, request, response):
-        self.get_logger().info('Starting one-time camera calibration...')
+        self.get_logger().info("Starting one-time camera calibration...")
         success = self.yolo.calibrate_camera_to_robot()
 
         if success:
             response.success = True
-            response.message = 'Calibration OK (camera -> robot).'
+            response.message = "Calibration OK (camera -> robot)."
         else:
             response.success = False
-            response.message = 'Calibration FAILED. Check TF / CameraCalibration node.'
+            response.message = "Calibration FAILED. Check TF / CameraCalibration node."
 
         return response
 
-    
+    async def open_gripper(self):
+        result = await self.mpi.set_gripper_franka(
+            width=0.07, speed=0.05, adaptive_stop=False
+        )
+        return result
+
+    async def close_gripper(self):
+        result = await self.mpi.set_gripper_franka(
+            width=0.001, speed=0.05, adaptive_stop=True
+        )
+        return result
+
     def yolo_cb(self, request, response):
-        self.get_logger().info('Initialization ...')
-        
+        self.get_logger().info("Initialization ...")
+
         # Clear lists
         self.objects = []
         self.targets = []
@@ -113,35 +136,35 @@ class GraspObject(Node):
         self.get_logger().info("starting scan")
         while self.yolo.yolo_state != YOLO_STATE.SCAN_COMPLETE:
             rclpy.spin_once(self, timeout_sec=0.01)
-        
+
         detections = self.yolo.get_detections()
         if len(detections) == 0:
             response.success = True
-            response.message = 'Initialization failed, please try again.'
+            response.message = "Initialization failed, please try again."
             return response
 
         # get objects and targets from yolo scan
-        self.objects = [item for item in detections if item['type'] == 'object']
-        self.targets = [item for item in detections if item['type'] != 'object']
-    
+        self.objects = [item for item in detections if item["type"] == "object"]
+        self.targets = [item for item in detections if item["type"] != "object"]
+
         # Print detected object list
         for obj in self.objects:
             name = f"{obj['yolo_id']}_{obj['act_id']}"
             self.get_logger().info(f"Detected: {name} at {obj['pose'].pose.position}")
-        
+
         # update planning scene
         response.success = True
-        response.message = 'Object detection complete.'
+        response.message = "Object detection complete."
         return response
-    
+
     async def pick_cb(self, request, response):
         # move robot to home
-        await self.mpi.plan_path_named_pose(None, self.home_path, 'home',
-                                            execute=True)
+        await self.mpi.plan_path_named_pose(None, self.home_path, "home", execute=True)
+        self.mpi.scene.refresh_scene()
         # Fresh scan before every pick session
         self.init_calibration_cb(Trigger.Request(), Trigger.Response())
         self.yolo_cb(Trigger.Request(), Trigger.Response())
-        
+
         if not self.objects or not self.targets:
             self.get_logger().error("No detections found!")
             response.success = False
@@ -163,29 +186,30 @@ class GraspObject(Node):
             else:
                 self.get_logger().warn(f"Failed to pick {obj['yolo_id']}")
 
-        await self.mpi.plan_path_named_pose(None, self.home_path, 'home',
-                                            execute=True)
+        await self.mpi.plan_path_named_pose(None, self.home_path, "home", execute=True)
         response.success = success_count > 0
         response.message = f"Completed {success_count} pick-and-place cycles"
         self.get_logger().info(f"{response.message}")
         return response
-       
+
     def find_target(self, obj):
         for tgt in self.targets:
-            if (tgt['type'] == 'target'
-                    and obj['act_id'] == tgt['act_id']
-                    and obj['yolo_id'] == tgt['yolo_id']):
+            if (
+                tgt["type"] == "target"
+                and obj["act_id"] == tgt["act_id"]
+                and obj["yolo_id"] == tgt["yolo_id"]
+            ):
                 return tgt
-    
+
     async def execute_task(self, obj, target):
         try:
             # extract initial object and target poses
             # these are initial object poses (will move when obj is grasped)
-            obj_pose = obj['pose'].pose
-            obj_top_z = obj_pose.position.z + obj['size'][2]/2
+            obj_pose = obj["pose"].pose
+            obj_top_z = obj_pose.position.z + obj["size"][2] / 2
             # target poses are fixed (robot doesn't move them)
-            target_pose = target['pose'].pose
-            target_top_z = target_pose.position.z + target['size'][2]/2
+            target_pose = target["pose"].pose
+            target_top_z = target_pose.position.z + target["size"][2] / 2
             name = f"{obj['type']}_{obj['yolo_id']}_{obj['act_id']}"
             # set intermediate poses to move to
 
@@ -237,14 +261,17 @@ class GraspObject(Node):
             pose_30 = Pose()
             pose_30.position.x = target_pose.position.x
             pose_30.position.y = target_pose.position.y
-            pose_30.position.z = target_top_z + 0.2  # move 20 cm above target
+            pose_30.position.z = (
+                target_top_z + obj_top_z + 0.1
+            )  # move 20 cm above target
             pose_30.orientation = pose_10.orientation
 
+            # destination
             # Match target orientation
             pose_40 = Pose()
             pose_40.position.x = target_pose.position.x
             pose_40.position.y = target_pose.position.y
-            pose_40.position.z = target_top_z + 0.2  # 20 cm above the target
+            pose_40.position.z = target_top_z + obj_top_z + 0.1
             qx, qy, qz, qw = quaternion_from_euler(0.0, 0.0, yaw_place)
             pose_40_base = Quaternion(x=qx, y=qy, z=qz, w=qw)
             pose_40.orientation = self.rotate_to_finger_frame(pose_40_base)
@@ -253,70 +280,64 @@ class GraspObject(Node):
             pose_50 = Pose()
             pose_50.position.x = target_pose.position.x
             pose_50.position.y = target_pose.position.y
-            pose_50.position.z = target_top_z + 0.1
+            pose_50.position.z = target_top_z + obj_top_z + 0.005
             pose_50.orientation = pose_40.orientation
-            q = obj_pose.orientation
-            quat = [q.x, q.y, q.z, q.w]
-            roll, pitch, yaw = euler_from_quaternion(quat)
-            self.get_logger().info(f"object orientation pre rotation {roll}, {pitch}, {yaw}")
-            q = pose_10.orientation
-            quat = [q.x, q.y, q.z, q.w]
-            roll, pitch, yaw = euler_from_quaternion(quat)
-            self.get_logger().info(f"object orientation post rotation {roll}, {pitch}, {yaw}")
-            q = target_pose.orientation
-            quat = [q.x, q.y, q.z, q.w]
-            roll, pitch, yaw = euler_from_quaternion(quat)
-            self.get_logger().info(f"target orientation pre rotation{roll}, {pitch}, {yaw}")
-            q = pose_40.orientation
-            quat = [q.x, q.y, q.z, q.w]
-            roll, pitch, yaw = euler_from_quaternion(quat)
-            self.get_logger().info(f"object orientation post rotation {roll}, {pitch}, {yaw}")
 
-            self.get_logger().info(f'[{name}] Opening gripper')
-            await self.mpi.open_gripper()
-            
+            # Match target orientation
+            pose_60 = pose_40
+
+            self.get_logger().info(f"[{name}] Opening gripper")
+            await self.open_gripper()
+
             # move robot directly over object
-            self.get_logger().info(f'[{name}] Moving to above object pose')
+            self.get_logger().info(f"[{name}] Moving to above object pose")
             await self.mpi.plan_path_pose(pose_10, execute=True)
 
-            self.get_logger().info(f'[{name}] Moving to grasp object pose {pose_20.position.z}')
+            self.get_logger().info(
+                f"[{name}] Moving to grasp object pose {pose_20.position.z}"
+            )
             await self.mpi.plan_path_pose(pose_20, execute=True)
-            
-            self.get_logger().info('attaching object')
-            self.mpi.scene.attach_object(f"object_{obj['yolo_id']}_{obj['act_id']}")
-            
-            self.get_logger().info(f'[{name}] Closing gripper {obj['size'][1] - 0.005}')
-            await self.mpi.close_gripper(obj['size'][1] - 0.01)
 
-            self.get_logger().info(f'[{name}] Lifting object')
+            self.get_logger().info("attaching object")
+            self.mpi.scene.attach_object(f"object_{obj['yolo_id']}_{obj['act_id']}")
+
+            self.get_logger().info(f"[{name}] Closing gripper")
+            await self.close_gripper()
+            self.get_logger().info(f"[{name}] gripper closed")
+            self.get_logger().info(f"[{name}] Lifting object")
             await self.mpi.plan_path_pose(pose_10, execute=True)
 
-            self.get_logger().info(f'[{name}] Moving above target')
+            self.get_logger().info(f"[{name}] Moving above target")
             await self.mpi.plan_path_pose(pose_30, execute=True)
 
-            self.get_logger().info(f'[{name}] Matching target orientation {pose_40}')
+            self.get_logger().info(f"[{name}] Matching target orientation {pose_40}")
             await self.mpi.plan_path_pose(pose_40, execute=True)
 
-            self.get_logger().info(f'[{name}] Moving to place pose {pose_50}')
+            self.get_logger().info(f"[{name}] Moving to place pose {pose_50}")
             await self.mpi.plan_path_pose(pose_50, execute=True)
 
-            self.get_logger().info(f'[{name}] Opening gripper to release')
-            await self.mpi.open_gripper()
+            self.get_logger().info(f"[{name}] Opening gripper to release")
+            await self.open_gripper()
 
-            self.get_logger().info('detaching object')
+            self.get_logger().info("detaching object")
             self.mpi.scene.detach_object(f"object_{obj['yolo_id']}_{obj['act_id']}")
-            self.get_logger().info('object detached')
-            
+            self.get_logger().info("object detached")
 
-            self.get_logger().info('moving to home pose')
-            await self.mpi.plan_path_named_pose(None, self.home_path, 'home',
-                                                execute=True)
-            
+            self.get_logger().info(f"[{name}] Moving above target {pose_60}")
+            await self.mpi.plan_cartesian_path(pose_60, execute=True)
+
+            self.get_logger().info("moving to home pose")
+            await self.mpi.plan_path_named_pose(
+                None, self.home_path, "home", execute=True
+            )
+
             return True
         except Exception as e:
-            self.get_logger().error(f"Exception in pick_and_place_one for '{name}': {e}")
+            self.get_logger().error(
+                f"Exception in pick_and_place_one for '{name}': {e}"
+            )
             return False
-        
+
     def rotate_to_finger_frame(self, q_in: Quaternion):
         q = q_in
         quat = [q.x, q.y, q.z, q.w]
@@ -332,4 +353,3 @@ def main(args=None):
     rclpy.spin(node)
     node.destroy_node()
     rclpy.shutdown()
-
