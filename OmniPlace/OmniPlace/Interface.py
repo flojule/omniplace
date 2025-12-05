@@ -269,4 +269,8 @@ class MotionPlanningInterface:
             If True, gripper will stop automatically when contact is detected.
         """
         return await self.planner.set_gripper_franka(width, speed, adaptive_stop)
+    
+
+
+
 

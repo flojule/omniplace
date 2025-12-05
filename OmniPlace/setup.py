@@ -37,6 +37,8 @@ setup(
         "console_scripts": [
             'grasp_node = OmniPlace.run:main',
             'callibration_node = OmniPlace.camera_callibration:main',
+            'gripper_test_node = OmniPlace.gripper_test:main',
+        
         ],
     },
 )
