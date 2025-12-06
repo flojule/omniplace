@@ -2,7 +2,7 @@
 <launch>
     <!-- Arguments -->
     <!-- <arg name="rviz_config" default="$(find-pkg-share OmniPlace)/config/yolo.rviz" description="RViz config file"/> -->
-    <arg name="weights_file" default="$(find-pkg-share OmniPlace)/config/best.pt" description="Model weights file"/>
+    <arg name="weights_file" default="$(find-pkg-share OmniPlace)/config/model_flo.pt" description="Model weights file"/>
     <arg name="cam_channel" default="0" description="Camera channel"/>
     <arg name="demo" default="true" description="If true, start the full Franka demo; if false, only start RViz and pick node" />
 

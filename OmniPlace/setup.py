@@ -9,18 +9,26 @@ setup(
     data_files=[
         ("share/ament_index/resource_index/packages", ["resource/" + package_name]),
         ("share/" + package_name, ["package.xml"]),
-        ('share/' + package_name + '/config', [
-            'config/yolo.rviz',
-            'config/best.pt',
-            'config/robot_config.yaml',
-            'config/table_scene.yaml',
-            'config/dummy_scene.yaml',
-        ]),
-        ('share/' + package_name + '/launch', [
-            'launch/yolo.launch.xml',
-            'launch/pickplace.launch.xml',
-            'launch/robot.launch.xml'
-        ]),
+        (
+            "share/" + package_name + "/config",
+            [
+                "config/yolo.rviz",
+                "config/model_flo.pt",
+                "config/model_12_05.pt",
+                "config/model_old.pt",
+                "config/robot_config.yaml",
+                "config/table_scene.yaml",
+                "config/dummy_scene.yaml",
+            ],
+        ),
+        (
+            "share/" + package_name + "/launch",
+            [
+                "launch/yolo.launch.xml",
+                "launch/pickplace.launch.xml",
+                "launch/robot.launch.xml",
+            ],
+        ),
     ],
     install_requires=["setuptools"],
     zip_safe=True,
@@ -35,10 +43,9 @@ setup(
     },
     entry_points={
         "console_scripts": [
-            'grasp_node = OmniPlace.run:main',
-            'callibration_node = OmniPlace.camera_callibration:main',
-            'gripper_test_node = OmniPlace.gripper_test:main',
-        
+            "grasp_node = OmniPlace.run:main",
+            "callibration_node = OmniPlace.camera_callibration:main",
+            "gripper_test_node = OmniPlace.gripper_test:main",
         ],
     },
 )
