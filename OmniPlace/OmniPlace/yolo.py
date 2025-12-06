@@ -317,7 +317,7 @@ class YoloDetector():
             cx = self.camera_info.k[2]
             cy = self.camera_info.k[5]
 
-           # get object pose in camera frame
+            # get object pose in camera frame
             aPose_cam = actual_pose(xc, yc, theta_rad, obj_depth_m,
                                 obj_height_m, cx, cy, fx, fy, 'camera_link')
 
@@ -343,6 +343,10 @@ class YoloDetector():
                 'angle_raw_rad': theta_rad_raw,
                 'matched': False
             }
+
+            self.node.get_logger().info(f"Initial angle: {item['angle_rad']}")
+            self.minimize_angle(item)
+            self.node.get_logger().info(f"Minimized angle: {item['angle_rad']}")
 
             if self.debug:
                 self.log_item("FRAME DET", item)
@@ -797,4 +801,48 @@ class YoloDetector():
             f"angle={angle_rad:.3f} rad ({angle_deg:.1f} deg)"
         )
 
-    
+    def minimize_angle(self, item: dict):
+        """
+        Update angle to be as close to 0 as possible.
+
+        Shape IDs:
+        0: triangle
+        1: rectangle
+        2: square
+        3: circle
+        """
+        shape = item['yolo_id']
+
+        w, h = item['size'][0], item['size'][1]
+        item['size'][0] = h
+        item['size'][1] = w
+
+        if shape == 'circle':
+            item['angle_rad'] = 0.0
+        elif shape == 'square':
+            item['angle_rad'] = self.wrap_angle(item['angle_rad'], math.pi/2)
+        elif shape == 'rectangle':
+            # we want width < height
+            if w < h:
+                item['size'][0] = h
+                item['size'][1] = w
+                item['angle_rad'] += math.pi/2
+            item['angle_rad'] = self.wrap_angle(
+                item['angle_rad'], math.pi)
+        elif shape == 'triangle':
+            item['angle_rad'] = self.wrap_angle(
+                item['angle_rad'], 2.0*math.pi/3)
+
+        item['pose'].pose.orientation = Quaternion(
+            x=0.0,
+            y=0.0,
+            z=math.sin(item['angle_rad']/2),
+            w=math.cos(item['angle_rad']/2)
+        )
+
+        # item['angle_rad'] = item['angle_rad'] + np.pi
+
+    def wrap_angle(self, angle_rad: float, wrap_range: float) -> float:
+        """Wrap angle to [-wrap_range/2, wrap_range/2]."""
+        wrapped = (angle_rad + wrap_range/2) % wrap_range - wrap_range/2
+        return wrapped
