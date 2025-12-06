@@ -277,8 +277,13 @@ class YoloDetector():
             if conf < 0.65:
                 continue
 
-            xc, yc, w, h, theta_rad = obb.xywhr[0].tolist()
+            xc, yc, w, h, theta_rad_raw = obb.xywhr[0].tolist()
             #self.node.get_logger().info(f"OBB raw data: {obb}")
+            theta_rad = theta_rad_raw
+            if h > w:
+                theta_rad = theta_rad + math.pi / 2.0
+                w, h = h, w
+            theta_rad = (theta_rad + math.pi) % (2.0 * math.pi) - math.pi
             theta_deg = math.degrees(theta_rad)
 
             obj_depth_m, obj_height_m = self.get_depth(self.depth_frame, xc, yc, w, h)
@@ -335,6 +340,7 @@ class YoloDetector():
                 'pose': aPose_robot_base,
                 'act_id': None,
                 'angle_rad': theta_rad,
+                'angle_raw_rad': theta_rad_raw,
                 'matched': False
             }
 

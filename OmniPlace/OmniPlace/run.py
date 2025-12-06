@@ -9,7 +9,7 @@ from rclpy.action import ActionClient
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.node import Node
 from std_srvs.srv import Trigger
-from tf_transformations import euler_from_quaternion, quaternion_from_euler
+from tf_transformations import euler_from_quaternion, quaternion_from_euler, quaternion_multiply
 from geometry_msgs.msg import Quaternion, PoseStamped
 import numpy as np
 from moveit_msgs.srv import GetPlanningScene
@@ -211,6 +211,11 @@ class GraspObject(Node):
             target_pose = target["pose"].pose
             target_top_z = target_pose.position.z + target["size"][2] / 2
             name = f"{obj['type']}_{obj['yolo_id']}_{obj['act_id']}"
+            # set grasp orientation
+            
+            q_rotation = quaternion_from_euler(0,0,np.pi/2)
+            q_grasp = quaternion_multiply((obj_pose.orientation.x,obj_pose.orientation.y,obj_pose.orientation.z,obj_pose.orientation.w), q_rotation)
+            q_grasp1 = Quaternion(x=q_grasp[0], y=q_grasp[1], z=q_grasp[2], w=q_grasp[3])
             # set intermediate poses to move to
 
             q = obj_pose.orientation
@@ -247,8 +252,8 @@ class GraspObject(Node):
             pose_10.position.y = obj_pose.position.y
             pose_10.position.z = obj_top_z + 0.1  # move 10 cm above object
             qx, qy, qz, qw = quaternion_from_euler(0.0, 0.0, yaw_o)
-            pose_10_base = Quaternion(x=qx, y=qy, z=qz, w=qw)
-            pose_10.orientation = self.rotate_to_finger_frame(pose_10_base)
+            #pose_10_base = Quaternion(x=qx, y=qy, z=qz, w=qw)
+            pose_10.orientation = self.rotate_to_finger_frame(obj_pose.orientation)
 
             # Grasp object pose
             pose_20 = Pose()
@@ -272,9 +277,9 @@ class GraspObject(Node):
             pose_40.position.x = target_pose.position.x
             pose_40.position.y = target_pose.position.y
             pose_40.position.z = target_top_z + obj_top_z + 0.1
-            qx, qy, qz, qw = quaternion_from_euler(0.0, 0.0, yaw_place)
-            pose_40_base = Quaternion(x=qx, y=qy, z=qz, w=qw)
-            pose_40.orientation = self.rotate_to_finger_frame(pose_40_base)
+            #qx, qy, qz, qw = quaternion_from_euler(0.0, 0.0, yaw_place)
+            #pose_40_base = Quaternion(x=qx, y=qy, z=qz, w=qw)
+            pose_40.orientation = self.rotate_to_finger_frame(target_pose.orientation)
 
             # Final placement pose
             pose_50 = Pose()
