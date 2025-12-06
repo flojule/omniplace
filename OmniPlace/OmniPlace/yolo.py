@@ -334,7 +334,8 @@ class YoloDetector():
                 'type': None,
                 'pose': aPose_robot_base,
                 'act_id': None,
-                'angle_rad': theta_rad
+                'angle_rad': theta_rad,
+                'matched': False
             }
 
             if self.debug:
@@ -573,10 +574,11 @@ class YoloDetector():
 
     def match_targets(self):
         for target in self.final_detections:
-            if target['type'] == 'target':
+            if target['type'] == 'target' and not target['matched']:
                 candidates = [obj for obj in self.final_detections
                               if obj['yolo_id'] == target['yolo_id']
-                              and obj['type'] == 'object']
+                              and obj['type'] == 'object'
+                              and not obj['matched']]
 
                 if len(candidates) == 0:
                     target['act_id'] = -1
@@ -585,6 +587,8 @@ class YoloDetector():
                 costs = [self.cost_fun(obj, target) for obj in candidates]
                 best_obj = candidates[int(np.argmin(costs))]
                 target['act_id'] = best_obj['act_id']
+                target['matched'] = True
+                best_obj['matched'] = True
 
     def cost_fun(self, obj, target):
         return np.linalg.norm(np.array(obj['size']) -
@@ -666,7 +670,8 @@ class YoloDetector():
                     'type': item['type'],
                     'members': [item],
                     'median_pos': item_pos,
-                    'median_size': item_size
+                    'median_size': item_size,
+                    'matched': False
                 })
 
         # convert groups to nested list
