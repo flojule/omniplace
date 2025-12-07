@@ -836,7 +836,7 @@ class MotionPlanner:
             return
 
         # stable for >0.4s → stop
-        if (now - self._last_time) > 0.2:
+        if (now - self._last_time) > 0.4:
             self.node.get_logger().info("[Gripper] Contact detected — stopping.")
             self._adaptive_active = False
             if self._active_handle:
