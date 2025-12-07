@@ -261,8 +261,8 @@ class MotionPlanner:
         motion_plan_request.pipeline_id = "ompl"
         motion_plan_request.planner_id = ""
         motion_plan_request.group_name = group_name
-        motion_plan_request.num_planning_attempts = 10
-        motion_plan_request.allowed_planning_time = 5.0
+        motion_plan_request.num_planning_attempts = 100
+        motion_plan_request.allowed_planning_time = 10.0
         motion_plan_request.max_velocity_scaling_factor = 0.1
         motion_plan_request.max_acceleration_scaling_factor = 0.1
         # update attached collision objects
@@ -405,8 +405,8 @@ class MotionPlanner:
         motion_plan_request.pipeline_id = "ompl"
         motion_plan_request.planner_id = ""
         motion_plan_request.group_name = group_name
-        motion_plan_request.num_planning_attempts = 20
-        motion_plan_request.allowed_planning_time = 8.0
+        motion_plan_request.num_planning_attempts = 100
+        motion_plan_request.allowed_planning_time = 10.0
         motion_plan_request.max_velocity_scaling_factor = 0.1
         motion_plan_request.max_acceleration_scaling_factor = 0.1
         # update attached collision objects

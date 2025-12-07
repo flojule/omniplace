@@ -300,7 +300,20 @@ class YoloDetector():
             box = cv2.boxPoints(rotatedRect)
             box = box.astype(int)
             cv2.drawContours(overlay, [box], 0, (0, 255, 0), 2)
+
+            length = max(w, h) * 0.5  # or a fixed length, e.g. 30
+            angle_rad = math.radians(theta_deg)
+            x_end = int(xc + length * math.cos(angle_rad))
+            y_end = int(yc + length * math.sin(angle_rad))
+
             cv2.circle(overlay, (int(xc), int(yc)), 4, (0, 0, 255), -1)
+            cv2.line(
+                overlay,
+                (int(xc), int(yc)),
+                (x_end, y_end),
+                (255, 0, 0),  # blue orientation vector
+                2,
+            )
             cv2.putText(
                 overlay,
                 label,
@@ -816,32 +829,22 @@ class YoloDetector():
         w, h = item['size'][0], item['size'][1]
         item['size'][0] = h
         item['size'][1] = w
-
+        # item['angle_rad'] += math.pi/2
+        
         if shape == 'circle':
             item['angle_rad'] = 0.0
         elif shape == 'square':
             item['angle_rad'] = self.wrap_angle(item['angle_rad'], math.pi/2)
         elif shape == 'rectangle':
-            # we want width < height
-            if w < h:
-                item['size'][0] = h
-                item['size'][1] = w
-                item['angle_rad'] += math.pi/2
             item['angle_rad'] = self.wrap_angle(
                 item['angle_rad'], math.pi)
         elif shape == 'triangle':
             item['angle_rad'] = self.wrap_angle(
                 item['angle_rad'], 2.0*math.pi/3)
 
-        item['pose'].pose.orientation = Quaternion(
-            x=0.0,
-            y=0.0,
-            z=math.sin(item['angle_rad']/2),
-            w=math.cos(item['angle_rad']/2)
-        )
-
-        # item['angle_rad'] = item['angle_rad'] + np.pi
-
+        item['pose'].pose.orientation = quaternion_from_euler(
+            0.0, 0.0, item['angle_rad'])
+            
     def wrap_angle(self, angle_rad: float, wrap_range: float) -> float:
         """Wrap angle to [-wrap_range/2, wrap_range/2]."""
         wrapped = (angle_rad + wrap_range/2) % wrap_range - wrap_range/2
