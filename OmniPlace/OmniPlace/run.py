@@ -206,6 +206,7 @@ class GraspObject(Node):
         try:
             # extract initial object and target poses
             # these are initial object poses (will move when obj is grasped)
+
             obj_pose = obj["pose"].pose
             obj_top_z = obj_pose.position.z + obj["size"][2] / 2
 
@@ -213,6 +214,8 @@ class GraspObject(Node):
             target_pose = target["pose"].pose
             target_top_z = target_pose.position.z + target["size"][2] / 2
             name = f"{obj['type']}_{obj['yolo_id']}_{obj['act_id']}"
+
+            self.get_logger().info(f"Executing pick and place for {obj['yolo_id']} to target {target['yolo_id']}")
 
 
             # set grasp orientation

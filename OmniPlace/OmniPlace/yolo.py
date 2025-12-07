@@ -289,40 +289,41 @@ class YoloDetector():
             obj_depth_m, obj_height_m = self.get_depth(self.depth_frame, xc, yc, w, h)
             self.node.get_logger().info(f"{obj_depth_m} {obj_height_m} {theta_deg}")
 
-            #self.node.get_logger().info(f"Bounding Box {i}: center= ({xc},{yc}), w={w}, h={h}, angle={theta_deg:.1f}°")
+            # self.node.get_logger().info(f"Bounding Box {i}: center= ({xc},{yc}), w={w}, h={h}, angle={theta_deg:.1f}°")
             cls_id = int(obb.cls[0])
             class_name = self.model.names[cls_id]
 
             # overlay drawing
-            label = f"{class_name} {conf:.2f}"
-            rotatedRect = ((xc, yc), (w, h), theta_deg)
-            cv2.boxPoints(rotatedRect)
-            box = cv2.boxPoints(rotatedRect)
-            box = box.astype(int)
-            cv2.drawContours(overlay, [box], 0, (0, 255, 0), 2)
+            # label = f"{class_name} {conf:.2f}"
 
-            length = max(w, h) * 0.5  # or a fixed length, e.g. 30
-            angle_rad = math.radians(theta_deg)
-            x_end = int(xc + length * math.cos(angle_rad))
-            y_end = int(yc + length * math.sin(angle_rad))
+            # rotatedRect = ((xc, yc), (w, h), theta_deg)
+            # cv2.boxPoints(rotatedRect)
+            # box = cv2.boxPoints(rotatedRect)
+            # box = box.astype(int)
+            # cv2.drawContours(overlay, [box], 0, (0, 255, 0), 2)
 
-            cv2.circle(overlay, (int(xc), int(yc)), 4, (0, 0, 255), -1)
-            cv2.line(
-                overlay,
-                (int(xc), int(yc)),
-                (x_end, y_end),
-                (255, 0, 0),  # blue orientation vector
-                2,
-            )
-            cv2.putText(
-                overlay,
-                label,
-                (int(xc), int(yc)),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.6,
-                (0, 255, 0),
-                2,
-            )
+            # length = max(w, h) * 0.5  # or a fixed length, e.g. 30
+            # angle_rad = math.radians(theta_deg)
+            # x_end = int(xc + length * math.cos(angle_rad))
+            # y_end = int(yc + length * math.sin(angle_rad))
+
+            # cv2.circle(overlay, (int(xc), int(yc)), 4, (0, 0, 255), -1)
+            # cv2.line(
+            #     overlay,
+            #     (int(xc), int(yc)),
+            #     (x_end, y_end),
+            #     (255, 0, 0),  # blue orientation vector
+            #     2,
+            # )
+            # cv2.putText(
+            #     overlay,
+            #     label,
+            #     (int(xc), int(yc)),
+            #     cv2.FONT_HERSHEY_SIMPLEX,
+            #     0.6,
+            #     (0, 255, 0),
+            #     2,
+            # )
 
             # get camera data
             fx = self.camera_info.k[0]
@@ -332,11 +333,11 @@ class YoloDetector():
 
             # get object pose in camera frame
             aPose_cam = actual_pose(xc, yc, theta_rad, obj_depth_m,
-                                obj_height_m, cx, cy, fx, fy, 'camera_link')
+                                    obj_height_m, cx, cy, fx, fy, 'camera_link')
 
             aPose_cam.header.frame_id = self.camera_frame
             aPose_robot_base = self.camera_to_robot_pose(aPose_cam)
-            
+
             if aPose_robot_base is None:
             # fall back to camera frame if TF not yet available
                 aPose_robot_base = aPose_cam
@@ -363,12 +364,51 @@ class YoloDetector():
 
             if self.debug:
                 self.log_item("FRAME DET", item)
-           
+
+                theta_deg = math.degrees(item['angle_rad'])
+                # draw
+
+                label = f"{class_name} {conf:.2f}"
+
+                theta_deg = math.degrees(item['angle_rad'])
+                w, h = item['size'][0], item['size'][1]
+
+                rotatedRect = ((xc, yc), (w, h), theta_deg)
+                cv2.boxPoints(rotatedRect)
+                box = cv2.boxPoints(rotatedRect)
+                box = box.astype(int)
+                cv2.drawContours(overlay, [box], 0, (0, 255, 0), 2)
+
+                length = max(w, h) * 0.5  # or a fixed length, e.g. 30
+                angle_rad = math.radians(theta_deg)
+                x_end = int(xc + length * math.cos(angle_rad))
+                y_end = int(yc + length * math.sin(angle_rad))
+
+                cv2.circle(overlay, (int(xc), int(yc)), 4, (0, 0, 255), -1)
+                cv2.line(
+                    overlay,
+                    (int(xc), int(yc)),
+                    (x_end, y_end),
+                    (255, 0, 0),  # blue orientation vector
+                    2,
+                )
+                cv2.putText(
+                    overlay,
+                    label,
+                    (int(xc), int(yc)),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.6,
+                    (0, 255, 0),
+                    2,
+                )
+
             detection.append(item)
             
         # Publish results
         self.pub_overlay.publish(self.bridge.cv2_to_imgmsg(overlay, 'bgr8'))
+
         if self.debug:
+            
             cv2.imshow("overlay", overlay)
             # debug_bgr = cv2.merge([mask, mask, mask])
             # cv2.imshow("mask", debug_bgr)
@@ -826,9 +866,9 @@ class YoloDetector():
         """
         shape = item['yolo_id']
 
-        w, h = item['size'][0], item['size'][1]
-        item['size'][0] = h
-        item['size'][1] = w
+        # w, h = item['size'][0], item['size'][1]
+        # item['size'][0] = h
+        # item['size'][1] = w
         # item['angle_rad'] += math.pi/2
         
         if shape == 'circle':
@@ -842,8 +882,15 @@ class YoloDetector():
             item['angle_rad'] = self.wrap_angle(
                 item['angle_rad'], 2.0*math.pi/3)
 
-        item['pose'].pose.orientation = quaternion_from_euler(
-            0.0, 0.0, item['angle_rad'])
+        x, y, z, w = quaternion_from_euler(0.0, 0.0, item['angle_rad'])
+        item['pose'].pose.orientation = Quaternion(x=x, y=y, z=z, w=w)
+        
+        # item['pose'].pose.orientation = Quaternion(
+        #     x=0.0,
+        #     y=0.0,
+        #     z=math.sin(item['angle_rad']/2),
+        #     w=math.cos(item['angle_rad']/2)
+        # )
             
     def wrap_angle(self, angle_rad: float, wrap_range: float) -> float:
         """Wrap angle to [-wrap_range/2, wrap_range/2]."""

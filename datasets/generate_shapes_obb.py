@@ -224,8 +224,8 @@ def draw_square(img, mask) -> Tuple[str, Tuple[int, int, int, int], np.ndarray]:
 
 
 def draw_rectangle(img, mask) -> Tuple[str, Tuple[int, int, int, int], np.ndarray]:
-    w = random.randint(40, 160)
-    h = random.randint(30, 140)
+    w = random.randint(100, 160)
+    h = random.randint(30, 100)
     if w == h:
         h += 10
     return draw_rotated_rectangle_like(img, mask, w, h, "rectangle")
