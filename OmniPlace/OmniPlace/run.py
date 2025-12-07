@@ -1,5 +1,7 @@
 """Integration Script"""
 
+import math
+
 import numpy as np
 import rclpy
 from geometry_msgs.msg import Pose, Quaternion
@@ -9,11 +11,8 @@ from rclpy.action import ActionClient
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.node import Node
 from std_srvs.srv import Trigger
-from tf_transformations import euler_from_quaternion, quaternion_from_euler, quaternion_multiply
-from geometry_msgs.msg import Quaternion, PoseStamped
-import numpy as np
-from moveit_msgs.srv import GetPlanningScene
-import math
+from tf_transformations import euler_from_quaternion, quaternion_from_euler
+
 from OmniPlace.Interface import MotionPlanningInterface
 from OmniPlace.planning_scene import PlanningScene
 from OmniPlace.robot_state import RobotState as frRobotState
@@ -74,8 +73,10 @@ class GraspObject(Node):
 
     def wrap_pi(self, a: float) -> float:
         return (a + math.pi) % (2.0 * math.pi) - math.pi
-    
-    def symmetry_align_yaw(self, yaw_object: float, yaw_target: float, sym_order: int) -> float:
+
+    def symmetry_align_yaw(
+        self, yaw_object: float, yaw_target: float, sym_order: int
+    ) -> float:
         """
         sym_order = 1 trapezoid -> no symmetry
         sym_order = 2 rectangle -> 180° symmetry
@@ -90,7 +91,7 @@ class GraspObject(Node):
         for k in range(-sym_order, sym_order + 1):
             candidate = yaw_target + k * base
             diff = abs(self.wrap_pi(candidate - yaw_object))
-            
+
             if diff < best_diff:
                 best_diff = diff
                 best_yaw = candidate
@@ -111,7 +112,7 @@ class GraspObject(Node):
 
     async def open_gripper(self):
         result = await self.mpi.set_gripper_franka(
-            width=0.07, speed=0.05, adaptive_stop=False
+            width=0.075, speed=0.05, adaptive_stop=False
         )
         return result
 
@@ -150,8 +151,7 @@ class GraspObject(Node):
         # Print detected object list
         for obj in self.objects:
             name = f"{obj['yolo_id']}_{obj['act_id']}"
-            self.get_logger().info(
-                f"Detected: {name} at {obj['pose'].pose.position}")
+            self.get_logger().info(f"Detected: {name} at {obj['pose'].pose.position}")
 
         # update planning scene
         response.success = True
@@ -215,11 +215,12 @@ class GraspObject(Node):
             target_top_z = target_pose.position.z + target["size"][2] / 2
             name = f"{obj['type']}_{obj['yolo_id']}_{obj['act_id']}"
 
-            self.get_logger().info(f"Executing pick and place for {obj['yolo_id']} to target {target['yolo_id']}")
-
+            self.get_logger().info(
+                f"Executing pick and place for {obj['yolo_id']} to target {target['yolo_id']}"
+            )
 
             # set grasp orientation
-            
+
             # q_rotation = quaternion_from_euler(0,0,np.pi/2)
             # q_grasp = quaternion_multiply((obj_pose.orientation.x,obj_pose.orientation.y,obj_pose.orientation.z,obj_pose.orientation.w), q_rotation)
             # q_grasp1 = Quaternion(x=q_grasp[0], y=q_grasp[1], z=q_grasp[2], w=q_grasp[3])
@@ -233,7 +234,6 @@ class GraspObject(Node):
             # quat = [q.x, q.y, q.z, q.w]
             # roll_t, pitch_t, yaw_t = euler_from_quaternion(quat)
 
-
             # shape = obj['yolo_id']  # trapezoid, rectangle, star, circle
 
             # # Choose rotational symmetry order
@@ -242,7 +242,7 @@ class GraspObject(Node):
             # elif shape == "star":
             #     sym_order = 5
             # elif shape == "circle":
-            #     sym_order = 0 
+            #     sym_order = 0
             # else:
             #     sym_order =1
 
@@ -259,9 +259,8 @@ class GraspObject(Node):
             pose_10.position.y = obj_pose.position.y
             pose_10.position.z = obj_top_z + 0.1  # move 10 cm above object
             # qx, qy, qz, qw = quaternion_from_euler(0.0, 0.0, yaw_o)
-            #pose_10_base = Quaternion(x=qx, y=qy, z=qz, w=qw)
-            pose_10.orientation = self.rotate_to_finger_frame(
-                obj_pose.orientation)
+            # pose_10_base = Quaternion(x=qx, y=qy, z=qz, w=qw)
+            pose_10.orientation = self.rotate_to_finger_frame(obj_pose.orientation)
 
             # Grasp object pose
             pose_20 = Pose()
@@ -275,7 +274,7 @@ class GraspObject(Node):
             pose_30.position.x = target_pose.position.x
             pose_30.position.y = target_pose.position.y
             pose_30.position.z = (
-                target_top_z + obj_top_z + 0.1
+                target_top_z + obj_top_z + 0.15
             )  # move 20 cm above target
             pose_30.orientation = pose_10.orientation
 
@@ -285,10 +284,9 @@ class GraspObject(Node):
             pose_40.position.x = target_pose.position.x
             pose_40.position.y = target_pose.position.y
             pose_40.position.z = target_top_z + obj_top_z + 0.1
-            #qx, qy, qz, qw = quaternion_from_euler(0.0, 0.0, yaw_place)
-            #pose_40_base = Quaternion(x=qx, y=qy, z=qz, w=qw)
-            pose_40.orientation = self.rotate_to_finger_frame(
-                target_pose.orientation)
+            # qx, qy, qz, qw = quaternion_from_euler(0.0, 0.0, yaw_place)
+            # pose_40_base = Quaternion(x=qx, y=qy, z=qz, w=qw)
+            pose_40.orientation = self.rotate_to_finger_frame(target_pose.orientation)
 
             # Final placement pose
             pose_50 = Pose()

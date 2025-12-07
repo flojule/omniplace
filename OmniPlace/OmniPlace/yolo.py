@@ -1,79 +1,90 @@
 import math
-import numpy as np
-from cv_bridge import CvBridge
-from rclpy.node import Node
-from sensor_msgs.msg import Image, CameraInfo
-from ultralytics import YOLO
-from enum import Enum, auto
-from OmniPlace.actual_pose import actual_pose
-from copy import deepcopy
-import rclpy
-import cv2
-from geometry_msgs.msg import PoseStamped
-from tf2_ros import Buffer, TransformListener, TransformException
-from tf2_geometry_msgs import do_transform_pose
-from rclpy.duration import Duration
 import time
-from tf_transformations import euler_from_quaternion, quaternion_from_euler, quaternion_matrix
-from geometry_msgs.msg import Quaternion
-from visualization_msgs.msg import Marker, MarkerArray
+from copy import deepcopy
+from enum import Enum, auto
 
+import cv2
+import numpy as np
+import rclpy
+from cv_bridge import CvBridge
+from geometry_msgs.msg import PoseStamped, Quaternion
+from rclpy.duration import Duration
+from rclpy.node import Node
+from scipy.spatial.transform import Rotation as Rot
+from sensor_msgs.msg import CameraInfo, Image
+from tf2_geometry_msgs import do_transform_pose
+from tf2_ros import Buffer, TransformException, TransformListener
+from ultralytics import YOLO
+from visualization_msgs.msg import MarkerArray
 
+from OmniPlace.actual_pose import actual_pose
 
 MESH_PATHS = {
-    "square":    "package://OmniPlace/meshes/square.stl",
+    "square": "package://OmniPlace/meshes/square.stl",
     "rectangle": "package://OmniPlace/meshes/Rectangle.stl",
-    "circle":    "package://OmniPlace/meshes/Cylinder.stl",
-    "triangle":  "package://OmniPlace/meshes/triangle.stl",
-    "star":      "package://OmniPlace/meshes/Star.stl",
+    "circle": "package://OmniPlace/meshes/Cylinder.stl",
+    "triangle": "package://OmniPlace/meshes/triangle.stl",
+    "star": "package://OmniPlace/meshes/Star.stl",
 }
+
 
 class YOLO_STATE(Enum):
     SCAN = auto()
     IDLE = auto()
     SCAN_COMPLETE = auto()
 
-class YoloDetector():
 
+class YoloDetector:
     def __init__(self, node: Node, callback_group=None):
         self.node = node
         self.scan = True
         self.bridge = CvBridge()
         self.debug = True
-        self.node.declare_parameter('training', False)
-        self.training = self.node.get_parameter('training').value
+        self.node.declare_parameter("training", False)
+        self.training = self.node.get_parameter("training").value
 
-        self.node.declare_parameter('weights_file', '')
-        self.weights_file = (self.node.get_parameter('weights_file')
-                           .get_parameter_value().string_value)
+        self.node.declare_parameter("weights_file", "")
+        self.weights_file = (
+            self.node.get_parameter("weights_file").get_parameter_value().string_value
+        )
         if self.training:
-            self.node.get_logger().info('Training model...')
-            self.model = YOLO('yolo11n-obb.pt')
-            self.model.train(data='/home/florian-jule/datasets/data.yaml',
-                             epochs=10,
-                             imgsz=320)
-            self.node.get_logger().info('Training completed.')
+            self.node.get_logger().info("Training model...")
+            self.model = YOLO("yolo11n-obb.pt")
+            self.model.train(
+                data="/home/florian-jule/datasets/data.yaml", epochs=10, imgsz=320
+            )
+            self.node.get_logger().info("Training completed.")
         else:
             self.node.get_logger().info(f"{self.weights_file}")
             self.model = YOLO(self.weights_file)  # load trained model
 
-        self.sub = self.node.create_subscription(Image, 
-                                            '/camera/camera/color/image_raw',
-                                            self.callback, 10, callback_group=callback_group)
+        self.sub = self.node.create_subscription(
+            Image,
+            "/camera/camera/color/image_raw",
+            self.callback,
+            10,
+            callback_group=callback_group,
+        )
 
-        self.camera_info_sub = self.node.create_subscription(CameraInfo, 
-                                                        '/camera/camera/color/camera_info',
-                                                        self.camera_info_cb, 10, callback_group=callback_group)
+        self.camera_info_sub = self.node.create_subscription(
+            CameraInfo,
+            "/camera/camera/color/camera_info",
+            self.camera_info_cb,
+            10,
+            callback_group=callback_group,
+        )
         self.depth_sub = self.node.create_subscription(
-            Image, '/camera/camera/aligned_depth_to_color/image_raw',
-            self.depth_cb, 10, callback_group=callback_group
+            Image,
+            "/camera/camera/aligned_depth_to_color/image_raw",
+            self.depth_cb,
+            10,
+            callback_group=callback_group,
         )
         self.camera_info = None
         self.buffer = []
         self.final_detections = []
         # Publishers
-        self.pub_overlay = self.node.create_publisher(
-            Image, 'yolo/overlay', 10)
+        self.pub_overlay = self.node.create_publisher(Image, "yolo/overlay", 10)
         self.depth_frame = None
         self.num_frames = 0
         self.yolo_state = YOLO_STATE.IDLE
@@ -82,15 +93,15 @@ class YoloDetector():
         self.prev_mask: np.ndarray | None = None
 
         self.tf_buffer = Buffer()
-        self.tf_listener = TransformListener(self.tf_buffer, self.node, spin_thread=True)
+        self.tf_listener = TransformListener(
+            self.tf_buffer, self.node, spin_thread=True
+        )
 
-        self.robot_frame = 'base'
-        self.camera_frame = 'camera_link'    
+        self.robot_frame = "base"
+        self.camera_frame = "camera_link"
         self.static_cam_to_robot = None
 
-        self.marker_pub = self.node.create_publisher(
-            MarkerArray, 'yolo/markers', 10
-        )
+        self.marker_pub = self.node.create_publisher(MarkerArray, "yolo/markers", 10)
         self.marker_id = 0
         self.apriltag_bbox = None
         dict_name = "DICT_4X4_1000"
@@ -100,10 +111,10 @@ class YoloDetector():
 
     def log_item(self, prefix: str, item: dict):
         """Log a single detection"""
-        pos = item['pose'].pose.position
-        ori = item['pose'].pose.orientation
-        size = item['size']
-        angle = item['angle_rad']
+        pos = item["pose"].pose.position
+        ori = item["pose"].pose.orientation
+        size = item["size"]
+        angle = item["angle_rad"]
         self.node.get_logger().info(
             f"{prefix} yolo_id={item['yolo_id']}, "
             f"type={item['type']}, act_id={item['act_id']}, "
@@ -112,13 +123,12 @@ class YoloDetector():
             f"angle={angle}",
         )
 
-    
     def camera_info_cb(self, msg):
         self.camera_info = msg
 
     def depth_cb(self, msg):
         self.depth_frame = self.bridge.imgmsg_to_cv2(
-            msg, desired_encoding='passthrough'
+            msg, desired_encoding="passthrough"
         )
 
     def get_ignore_region_rect(self, img_shape):
@@ -131,10 +141,10 @@ class YoloDetector():
         if self.apriltag_bbox is not None:
             x0, y0, x1, y1 = self.apriltag_bbox
             # Clamp to image bounds
-            x0 = max(0, min(w-1, x0))
-            x1 = max(0, min(w-1, x1))
-            y0 = max(0, min(h-1, y0))
-            y1 = max(0, min(h-1, y1))
+            x0 = max(0, min(w - 1, x0))
+            x1 = max(0, min(w - 1, x1))
+            y0 = max(0, min(h - 1, y0))
+            y1 = max(0, min(h - 1, y1))
             return x0, y0, x1, y1
 
         # Fallback: your previous hard-coded box (if tag not found)
@@ -150,7 +160,6 @@ class YoloDetector():
 
         return x0, y0, x1, y1
 
-    
     def draw_ignore_region(self, img):
         x0, y0, x1, y1 = self.get_ignore_region_rect(img.shape)
         cv2.rectangle(
@@ -158,7 +167,7 @@ class YoloDetector():
             (x0, y0),
             (x1, y1),
             (0, 0, 255),  # red box
-            2
+            2,
         )
 
     def update_apriltag_bbox_from_image(self, bgr_img):
@@ -195,7 +204,6 @@ class YoloDetector():
 
         self.apriltag_bbox = (x0, y0, x1, y1)
 
-
     def filter_out_center_detections(self, results, img_shape):
         if results is None or len(results) == 0:
             return results
@@ -214,7 +222,7 @@ class YoloDetector():
 
                 if inside_ignore:
                     removed_any = True
-                    continue 
+                    continue
 
                 keep_indices.append(i)
 
@@ -230,9 +238,8 @@ class YoloDetector():
 
         return results
 
-
     def callback(self, msg):
-        #self.node.get_logger().info(f"{self.yolo_state}")
+        # self.node.get_logger().info(f"{self.yolo_state}")
         if self.scan:
             if self.yolo_state != YOLO_STATE.SCAN:
                 return
@@ -241,14 +248,14 @@ class YoloDetector():
                 self.update_objects()
                 self.yolo_state = YOLO_STATE.SCAN_COMPLETE
                 return
-        
+
         img = self.bridge.imgmsg_to_cv2(msg, "bgr8")
         self.update_apriltag_bbox_from_image(img)
         # mask = self.apply_mask(img)
 
         # yolo_input = cv2.merge([mask, mask, mask])
         # results = self.model(yolo_input)
-        
+
         results = self.model(img)
         results = self.filter_out_center_detections(results, img.shape)
 
@@ -266,7 +273,7 @@ class YoloDetector():
             self.pub_overlay.publish(self.bridge.cv2_to_imgmsg(overlay, "bgr8"))
             self.node.get_logger().info("No detections")
             return
-        
+
         if self.depth_frame is None or self.camera_info is None:
             return
         # reset detected objects and targets every frame update
@@ -278,7 +285,7 @@ class YoloDetector():
                 continue
 
             xc, yc, w, h, theta_rad_raw = obb.xywhr[0].tolist()
-            #self.node.get_logger().info(f"OBB raw data: {obb}")
+            # self.node.get_logger().info(f"OBB raw data: {obb}")
             theta_rad = theta_rad_raw
             if h > w:
                 theta_rad = theta_rad + math.pi / 2.0
@@ -332,30 +339,40 @@ class YoloDetector():
             cy = self.camera_info.k[5]
 
             # get object pose in camera frame
-            aPose_cam = actual_pose(xc, yc, theta_rad, obj_depth_m,
-                                    obj_height_m, cx, cy, fx, fy, 'camera_link')
+            aPose_cam = actual_pose(
+                xc,
+                yc,
+                theta_rad,
+                obj_depth_m,
+                obj_height_m,
+                cx,
+                cy,
+                fx,
+                fy,
+                "camera_link",
+            )
 
             aPose_cam.header.frame_id = self.camera_frame
             aPose_robot_base = self.camera_to_robot_pose(aPose_cam)
 
             if aPose_robot_base is None:
-            # fall back to camera frame if TF not yet available
+                # fall back to camera frame if TF not yet available
                 aPose_robot_base = aPose_cam
 
             # convert width and height to meters from pixels
-            rw = w * obj_depth_m/fx
-            rh = h * obj_depth_m/fy
+            rw = w * obj_depth_m / fx
+            rh = h * obj_depth_m / fy
 
             # construct dictionary entry for item
             item = {
-                'yolo_id': class_name,
-                'size': [rw, rh, obj_height_m],
-                'type': None,
-                'pose': aPose_robot_base,
-                'act_id': None,
-                'angle_rad': theta_rad,
-                'angle_raw_rad': theta_rad_raw,
-                'matched': False
+                "yolo_id": class_name,
+                "size": [rw, rh, obj_height_m],
+                "type": None,
+                "pose": aPose_robot_base,
+                "act_id": None,
+                "angle_rad": theta_rad,
+                "angle_raw_rad": theta_rad_raw,
+                "matched": False,
             }
 
             self.node.get_logger().info(f"Initial angle: {item['angle_rad']}")
@@ -366,22 +383,21 @@ class YoloDetector():
                 self.log_item("FRAME DET", item)
 
             detection.append(item)
-            
+
         # Publish results
-        self.pub_overlay.publish(self.bridge.cv2_to_imgmsg(overlay, 'bgr8'))
+        self.pub_overlay.publish(self.bridge.cv2_to_imgmsg(overlay, "bgr8"))
 
         if self.debug:
-            
             cv2.imshow("overlay", overlay)
             # debug_bgr = cv2.merge([mask, mask, mask])
             # cv2.imshow("mask", debug_bgr)
-            
+
         cv2.waitKey(1)
-        #append detections to buffer
+        # append detections to buffer
         if self.scan:
             self.buffer.append(detection)
             self.num_frames += 1
-    
+
     def get_depth(self, depth_matrix, x, y, w, h):
         """
         Compute object depth and height above ground.
@@ -398,7 +414,7 @@ class YoloDetector():
         x, y, w, h = map(int, [x, y, w, h])
 
         # object region size
-        obj_region_size = max(6, min(w, h)//4)
+        obj_region_size = max(6, min(w, h) // 4)
         y0 = max(0, y - obj_region_size)
         y1 = min(depth_matrix.shape[0], y + obj_region_size)
         x0 = max(0, x - obj_region_size)
@@ -413,10 +429,10 @@ class YoloDetector():
         half_h = h // 2
 
         # Extend bounding box by factor of 2
-        gx0 = max(0, x - 2*half_w)
-        gx1 = min(depth_matrix.shape[1], x + 2*half_w)
-        gy0 = max(0, y - 2*half_h)
-        gy1 = min(depth_matrix.shape[0], y + 2*half_h)
+        gx0 = max(0, x - 2 * half_w)
+        gx1 = min(depth_matrix.shape[1], x + 2 * half_w)
+        gy0 = max(0, y - 2 * half_h)
+        gy1 = min(depth_matrix.shape[0], y + 2 * half_h)
 
         ground_region = depth_matrix[gy0:gy1, gx0:gx1].astype(float)
 
@@ -431,11 +447,11 @@ class YoloDetector():
         ground_region[ground_region == 0] = np.nan
         table_depth = np.nanmean(ground_region)
         obj_height = table_depth - obj_depth
-        obj_height = obj_height/1000.0
-        obj_depth = obj_depth/1000.0
-        obj_height = obj_height if obj_height > 0 else 0.001 
+        obj_height = obj_height / 1000.0
+        obj_depth = obj_depth / 1000.0
+        obj_height = obj_height if obj_height > 0 else 0.001
         return obj_depth, obj_height
-    
+
     def clear_buffer(self):
         self.buffer = []
 
@@ -447,7 +463,7 @@ class YoloDetector():
             self.yolo_state = YOLO_STATE.IDLE
             return det_copy
         return []
-    
+
     def start_scan(self):
         self.num_frames = 0
         self.clear_buffer()
@@ -470,11 +486,10 @@ class YoloDetector():
         if not scan_items:
             return False
 
-        scan_groups = self.group_scan_items(scan_items,
-                                   pos_thresh=0.03,
-                                   size_thresh=0.02,
-                                   sort_by_depth=True)
-        
+        scan_groups = self.group_scan_items(
+            scan_items, pos_thresh=0.03, size_thresh=0.02, sort_by_depth=True
+        )
+
         if self.debug:
             self.node.get_logger().info(
                 f"group_scan_items -> {len(scan_groups)} groups"
@@ -487,14 +502,10 @@ class YoloDetector():
         # Now compute final median representatives
         for group in scan_groups:
             final_est = self.average_group(group)
-            final_est['type'] = (
-                'object' if final_est['size'][2] > 0.03 else 'target'
-            )
-            final_est['size'][2] = (
-                0.05 if final_est['size'][2] > 0.03 else 0.001
-            )
-            final_est['pose'].pose.position.z = (
-                0.05/2 if final_est['size'][2] > 0.03 else -0.001/2
+            final_est["type"] = "object" if final_est["size"][2] > 0.03 else "target"
+            final_est["size"][2] = 0.05 if final_est["size"][2] > 0.03 else 0.001
+            final_est["pose"].pose.position.z = (
+                0.05 / 2 if final_est["size"][2] > 0.03 else -0.001 / 2
             )
             self.final_detections.append(final_est)
 
@@ -525,112 +536,131 @@ class YoloDetector():
         """
         # Track counters for each shape
         counters = {}  # { 'circle': 0, 'square': 0, ... }
-        
+
         for obj in self.final_detections:
-            if obj['type'] == 'object':
-                shape = obj['yolo_id']
+            if obj["type"] == "object":
+                shape = obj["yolo_id"]
 
                 # Initialize counter for this shape type
                 if shape not in counters:
                     counters[shape] = 0
 
                 # Assign act_id
-                obj['act_id'] = counters[shape]
+                obj["act_id"] = counters[shape]
 
                 # Increment the counter for next object of same type
                 counters[shape] += 1
 
-    def in_group(self, item1, item2,
-                 pos_thresh=0.1,
-                 size_thresh=0.1):
+    def in_group(self, item1, item2, pos_thresh=0.1, size_thresh=0.1):
         # Must be same class
-        if item1['yolo_id'] != item2['yolo_id']:
+        if item1["yolo_id"] != item2["yolo_id"]:
             return False
         # Must be same type (object or target)
-        if item1['type'] != item2['type']:
+        if item1["type"] != item2["type"]:
             return False
 
         # Must share similar position
-        p1 = np.array([item1['pose'].pose.position.x, item1['pose'].pose.position.y, item1['pose'].pose.position.z])
-        p2 = np.array([item2['pose'].pose.position.x, item2['pose'].pose.position.y, item2['pose'].pose.position.z])
+        p1 = np.array(
+            [
+                item1["pose"].pose.position.x,
+                item1["pose"].pose.position.y,
+                item1["pose"].pose.position.z,
+            ]
+        )
+        p2 = np.array(
+            [
+                item2["pose"].pose.position.x,
+                item2["pose"].pose.position.y,
+                item2["pose"].pose.position.z,
+            ]
+        )
         if np.linalg.norm(p1 - p2) > pos_thresh:
             return False
 
         # Must share similar size (length, width, height)
-        sa = np.array(item1['size'])
-        sb = np.array(item2['size'])
+        sa = np.array(item1["size"])
+        sb = np.array(item2["size"])
         if np.linalg.norm(sa - sb) > size_thresh:
             return False
         return True
-    
+
     def average_group(self, group):
         # median position
-        positions = np.array([
+        positions = np.array(
             [
-                i['pose'].pose.position.x,
-                i['pose'].pose.position.y,
-                i['pose'].pose.position.z
+                [
+                    i["pose"].pose.position.x,
+                    i["pose"].pose.position.y,
+                    i["pose"].pose.position.z,
+                ]
+                for i in group
             ]
-            for i in group
-        ])
+        )
         median_pos = np.median(positions, axis=0)
 
         # median size
-        sizes = np.array([i['size'] for i in group])
+        sizes = np.array([i["size"] for i in group])
         median_size = np.median(sizes, axis=0)
 
         # Start with first item as base
         med = deepcopy(group[0])
 
         # Update pose
-        med['pose'].pose.position.x = float(median_pos[0])
-        med['pose'].pose.position.y = float(median_pos[1])
-        med['pose'].pose.position.z = float(median_pos[2])
+        med["pose"].pose.position.x = float(median_pos[0])
+        med["pose"].pose.position.y = float(median_pos[1])
+        med["pose"].pose.position.z = float(median_pos[2])
 
         # Update size
-        med['size'] = [float(median_size[0]), float(median_size[1]),
-                       float(median_size[2])]
+        med["size"] = [
+            float(median_size[0]),
+            float(median_size[1]),
+            float(median_size[2]),
+        ]
 
-        if 'angle_rad' in group[0]:
-            angles = np.array([g['angle_rad'] for g in group], dtype=float)
-            med['angle_rad'] = float(np.median(angles))
+        if "angle_rad" in group[0]:
+            angles = np.array([g["angle_rad"] for g in group], dtype=float)
+            med["angle_rad"] = float(np.median(angles))
 
         if self.debug:
             self.node.get_logger().info("Final detections after grouping & typing:")
             for i, obj in enumerate(self.final_detections):
                 self.log_item(f"FINAL[{i}]", obj)
 
-
         # act_id remains None (assigned later)
         return med
 
     def match_targets(self):
         for target in self.final_detections:
-            if target['type'] == 'target' and not target['matched']:
-                candidates = [obj for obj in self.final_detections
-                              if obj['yolo_id'] == target['yolo_id']
-                              and obj['type'] == 'object'
-                              and not obj['matched']]
+            if target["type"] == "target" and not target["matched"]:
+                candidates = [
+                    obj
+                    for obj in self.final_detections
+                    if obj["yolo_id"] == target["yolo_id"]
+                    and obj["type"] == "object"
+                    and not obj["matched"]
+                ]
 
                 if len(candidates) == 0:
-                    target['act_id'] = -1
+                    target["act_id"] = -1
                     continue
 
                 costs = [self.cost_fun(obj, target) for obj in candidates]
                 best_obj = candidates[int(np.argmin(costs))]
-                target['act_id'] = best_obj['act_id']
-                target['matched'] = True
-                best_obj['matched'] = True
+                target["act_id"] = best_obj["act_id"]
+                target["matched"] = True
+                best_obj["matched"] = True
 
     def cost_fun(self, obj, target):
-        return np.linalg.norm(np.array(obj['size']) -
-                              np.array(target['size']))
-    
-    def group_scan_items(self, scan_items,
-                        pos_thresh=0.03,
-                        size_thresh=0.02,
-                        sort_by_depth=True,
-                        min_obs = 40):
+        return np.linalg.norm(np.array(obj["size"]) - np.array(target["size"]))
+
+    def group_scan_items(
+        self,
+        scan_items,
+        pos_thresh=0.03,
+        size_thresh=0.02,
+        sort_by_depth=True,
+        min_obs=40,
+    ):
         """
         Robust grouping of scan_items into clusters.
         - pos_thresh: Euclidean distance threshold (meters)
@@ -643,7 +673,7 @@ class YoloDetector():
         # Optional: sort items so stable / near detections cluster first
         if sort_by_depth:
             # sort by z coordinate (near -> far) to make near, confident detections anchor clusters
-            scan_items = sorted(scan_items, key=lambda it: it['pose'].pose.position.z)
+            scan_items = sorted(scan_items, key=lambda it: it["pose"].pose.position.z)
 
         groups = []
 
@@ -652,27 +682,30 @@ class YoloDetector():
 
             # ensure item has valid numeric size (tuple/list of 3)
             try:
-                item_size = np.array(item['size'], dtype=float)
+                item_size = np.array(item["size"], dtype=float)
             except Exception:
                 # fallback: treat missing size as big so it won't cluster
                 item_size = np.array([1e3, 1e3, 1e3], dtype=float)
 
-            item_pos = np.array([
-                item['pose'].pose.position.x,
-                item['pose'].pose.position.y,
-                item['pose'].pose.position.z
-            ], dtype=float)
+            item_pos = np.array(
+                [
+                    item["pose"].pose.position.x,
+                    item["pose"].pose.position.y,
+                    item["pose"].pose.position.z,
+                ],
+                dtype=float,
+            )
 
             for g in groups:
                 # quick type/class check first
-                if item['yolo_id'] != g['class']:
+                if item["yolo_id"] != g["class"]:
                     continue
-                if item['type'] != g['type']:
+                if item["type"] != g["type"]:
                     continue
 
-                # compute group's median centroid & size 
-                g_pos = g['median_pos']
-                g_size = g['median_size']
+                # compute group's median centroid & size
+                g_pos = g["median_pos"]
+                g_size = g["median_size"]
 
                 # distance checks
                 pos_dist = np.linalg.norm(item_pos - g_pos)
@@ -680,36 +713,48 @@ class YoloDetector():
 
                 if pos_dist <= pos_thresh and size_dist <= size_thresh:
                     # place into this group and update medians incrementally
-                    g['members'].append(item)
+                    g["members"].append(item)
 
                     # recompute medians (using numpy median on stacked arrays)
-                    positions = np.array([[m['pose'].pose.position.x,
-                                        m['pose'].pose.position.y,
-                                        m['pose'].pose.position.z]
-                                        for m in g['members']], dtype=float)
-                    sizes = np.array([np.array(m['size'], dtype=float) for m in g['members']], dtype=float)
+                    positions = np.array(
+                        [
+                            [
+                                m["pose"].pose.position.x,
+                                m["pose"].pose.position.y,
+                                m["pose"].pose.position.z,
+                            ]
+                            for m in g["members"]
+                        ],
+                        dtype=float,
+                    )
+                    sizes = np.array(
+                        [np.array(m["size"], dtype=float) for m in g["members"]],
+                        dtype=float,
+                    )
 
-                    g['median_pos'] = np.median(positions, axis=0)
-                    g['median_size'] = np.median(sizes, axis=0)
+                    g["median_pos"] = np.median(positions, axis=0)
+                    g["median_size"] = np.median(sizes, axis=0)
 
                     placed = True
                     break
 
             if not placed:
                 # create new group with cached medians
-                groups.append({
-                    'class': item['yolo_id'],
-                    'type': item['type'],
-                    'members': [item],
-                    'median_pos': item_pos,
-                    'median_size': item_size,
-                    'matched': False
-                })
+                groups.append(
+                    {
+                        "class": item["yolo_id"],
+                        "type": item["type"],
+                        "members": [item],
+                        "median_pos": item_pos,
+                        "median_size": item_size,
+                        "matched": False,
+                    }
+                )
 
         # convert groups to nested list
-        gr = [g['members'] for g in groups if len(g['members']) >= min_obs]
+        gr = [g["members"] for g in groups if len(g["members"]) >= min_obs]
         return gr
-    
+
     def camera_to_robot_pose(self, pose_cam: PoseStamped):
         """
         Convert a PoseStamped from camera_link to base,
@@ -726,18 +771,20 @@ class YoloDetector():
 
         out = PoseStamped()
         out.header = pose_in.header
-        out.header.frame_id = self.robot_frame       # 'base'
+        out.header.frame_id = self.robot_frame  # 'base'
         out.pose = pose_out
-        out.pose.position.z = 0.05/2
+        out.pose.position.z = 0.05 / 2
 
         # zero out roll and pitch
         q = out.pose.orientation
         quat = [q.x, q.y, q.z, q.w]
-        _, _, yaw = euler_from_quaternion(quat)
-        qx, qy, qz, qw = quaternion_from_euler(0.0, 0.0, yaw)
+        r = Rot.from_quat(quat)
+        roll, pitch, yaw = r.as_euler("xyz", degrees=False)
+        qx, qy, qz, qw = Rot.from_euler("xyz", [roll, pitch, yaw]).as_quat()
+        # _, _, yaw = euler_from_quaternion(quat)
+        # qx, qy, qz, qw = quaternion_from_euler(0.0, 0.0, yaw)
         out.pose.orientation = Quaternion(x=qx, y=qy, z=qz, w=qw)
         return out
-
 
     def calibrate_camera_to_robot(self) -> bool:
         """
@@ -754,18 +801,16 @@ class YoloDetector():
         while time.time() - start < timeout_sec:
             try:
                 tf_msg = self.tf_buffer.lookup_transform(
-                    self.robot_frame,      # target: base
-                    self.camera_frame,     # source: camera_link
-                    rclpy.time.Time(),     # time = 0 -> latest
-                    timeout=Duration(seconds=0.5)
+                    self.robot_frame,  # target: base
+                    self.camera_frame,  # source: camera_link
+                    rclpy.time.Time(),  # time = 0 -> latest
+                    timeout=Duration(seconds=0.5),
                 )
-
 
                 # success: store and return
                 self.static_cam_to_robot = tf_msg
 
-                self.node.get_logger().info(
-                    "calib success")
+                self.node.get_logger().info("calib success")
                 ### for printing the transform
 
                 tx = tf_msg.transform.translation.x
@@ -773,20 +818,21 @@ class YoloDetector():
                 tz = tf_msg.transform.translation.z
 
                 q = [
-                tf_msg.transform.rotation.x,
-                tf_msg.transform.rotation.y,
-                tf_msg.transform.rotation.z,
-                tf_msg.transform.rotation.w,
+                    tf_msg.transform.rotation.x,
+                    tf_msg.transform.rotation.y,
+                    tf_msg.transform.rotation.z,
+                    tf_msg.transform.rotation.w,
                 ]
-                T = quaternion_matrix(q)
+                T = Rot.from_quat(q).as_matrix()
+                # T = quaternion_matrix(q)
                 R = T[0:3, 0:3]
                 self.node.get_logger().info(
-                "Static transform (base to camera_link):\n"
-                f"  t = ({tx:.4f}, {ty:.4f}, {tz:.4f})\n"
-                f"  R =\n"
-                f"    [{R[0,0]: .4f}  {R[0,1]: .4f}  {R[0,2]: .4f}]\n"
-                f"    [{R[1,0]: .4f}  {R[1,1]: .4f}  {R[1,2]: .4f}]\n"
-                f"    [{R[2,0]: .4f}  {R[2,1]: .4f}  {R[2,2]: .4f}]"
+                    "Static transform (base to camera_link):\n"
+                    f"  t = ({tx:.4f}, {ty:.4f}, {tz:.4f})\n"
+                    f"  R =\n"
+                    f"    [{R[0, 0]: .4f}  {R[0, 1]: .4f}  {R[0, 2]: .4f}]\n"
+                    f"    [{R[1, 0]: .4f}  {R[1, 1]: .4f}  {R[1, 2]: .4f}]\n"
+                    f"    [{R[2, 0]: .4f}  {R[2, 1]: .4f}  {R[2, 2]: .4f}]"
                 )
                 return True
 
@@ -796,16 +842,17 @@ class YoloDetector():
                 time.sleep(0.1)
 
         # if we exit the loop, we failed
-        self.node.get_logger().error("[calib] FAILED: no valid TF base <- camera_link within timeout")
+        self.node.get_logger().error(
+            "[calib] FAILED: no valid TF base <- camera_link within timeout"
+        )
         return False
-    
 
     def log_item(self, prefix: str, item: dict):
         """Log a single detection"""
-        pos = item['pose'].pose.position
-        ori = item['pose'].pose.orientation
-        size = item['size']
-        angle_rad = item.get('angle_rad', 0.0)
+        pos = item["pose"].pose.position
+        ori = item["pose"].pose.orientation
+        size = item["size"]
+        angle_rad = item.get("angle_rad", 0.0)
         angle_deg = math.degrees(angle_rad)
 
         self.node.get_logger().info(
@@ -827,35 +874,41 @@ class YoloDetector():
         2: square
         3: circle
         """
-        shape = item['yolo_id']
+        shape = item["yolo_id"]
 
         # w, h = item['size'][0], item['size'][1]
         # item['size'][0] = h
         # item['size'][1] = w
         # item['angle_rad'] += math.pi/2
-        
-        if shape == 'circle':
-            item['angle_rad'] = 0.0
-        elif shape == 'square':
-            item['angle_rad'] = self.wrap_angle(item['angle_rad'], math.pi/2)
-        elif shape == 'rectangle':
-            item['angle_rad'] = self.wrap_angle(
-                item['angle_rad'], math.pi)
-        elif shape == 'triangle':
-            item['angle_rad'] = self.wrap_angle(
-                item['angle_rad'], 2.0*math.pi/3)
+        angle_deg = math.degrees(item["angle_rad"])
+        self.node.get_logger().info(
+            f"This is the angle degree for {angle_deg}, for {item['yolo_id']}"
+        )
+        if shape == "circle":
+            item["angle_rad"] = 0.0
+        elif shape == "square":
+            item["angle_rad"] = self.wrap_angle(item["angle_rad"], math.pi / 2)
+        elif shape == "rectangle":
+            item["angle_rad"] = self.wrap_angle(item["angle_rad"], math.pi)
+        elif shape == "triangle":
+            item["angle_rad"] = self.wrap_angle(item["angle_rad"], 2.0 * math.pi / 3)
 
-        x, y, z, w = quaternion_from_euler(0.0, 0.0, item['angle_rad'])
-        item['pose'].pose.orientation = Quaternion(x=x, y=y, z=z, w=w)
-        
+        angle_deg = math.degrees(item["angle_rad"])
+        self.node.get_logger().info(
+            f"This is the angle degree after wrapping {angle_deg}, for {item['yolo_id']}"
+        )
+        x, y, z, w = Rot.from_euler("xyz", [0.0, 0.0, item["angle_rad"]]).as_quat()
+        # x, y, z, w = quaternion_from_euler(0.0, 0.0, item["angle_rad"])
+        item["pose"].pose.orientation = Quaternion(x=x, y=y, z=z, w=w)
+
         # item['pose'].pose.orientation = Quaternion(
         #     x=0.0,
         #     y=0.0,
         #     z=math.sin(item['angle_rad']/2),
         #     w=math.cos(item['angle_rad']/2)
         # )
-            
+
     def wrap_angle(self, angle_rad: float, wrap_range: float) -> float:
         """Wrap angle to [-wrap_range/2, wrap_range/2]."""
-        wrapped = (angle_rad + wrap_range/2) % wrap_range - wrap_range/2
+        wrapped = (angle_rad + wrap_range / 2) % wrap_range - wrap_range / 2
         return wrapped

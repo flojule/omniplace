@@ -263,8 +263,8 @@ class MotionPlanner:
         motion_plan_request.group_name = group_name
         motion_plan_request.num_planning_attempts = 100
         motion_plan_request.allowed_planning_time = 10.0
-        motion_plan_request.max_velocity_scaling_factor = 0.1
-        motion_plan_request.max_acceleration_scaling_factor = 0.1
+        motion_plan_request.max_velocity_scaling_factor = 0.3
+        motion_plan_request.max_acceleration_scaling_factor = 0.3
         # update attached collision objects
         attached_collision_objs = self.fr_planning_scene.attached_objects
         attached_collision_object_list = list(attached_collision_objs.values())
@@ -407,8 +407,8 @@ class MotionPlanner:
         motion_plan_request.group_name = group_name
         motion_plan_request.num_planning_attempts = 100
         motion_plan_request.allowed_planning_time = 10.0
-        motion_plan_request.max_velocity_scaling_factor = 0.1
-        motion_plan_request.max_acceleration_scaling_factor = 0.1
+        motion_plan_request.max_velocity_scaling_factor = 0.3
+        motion_plan_request.max_acceleration_scaling_factor = 0.3
         # update attached collision objects
         attached_collision_objs = self.fr_planning_scene.attached_objects
         attached_collision_object_list = list(attached_collision_objs.values())
