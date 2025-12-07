@@ -294,36 +294,36 @@ class YoloDetector():
             class_name = self.model.names[cls_id]
 
             # overlay drawing
-            # label = f"{class_name} {conf:.2f}"
+            label = f"{class_name} {conf:.2f}"
 
-            # rotatedRect = ((xc, yc), (w, h), theta_deg)
-            # cv2.boxPoints(rotatedRect)
-            # box = cv2.boxPoints(rotatedRect)
-            # box = box.astype(int)
-            # cv2.drawContours(overlay, [box], 0, (0, 255, 0), 2)
+            rotatedRect = ((xc, yc), (w, h), theta_deg)
+            cv2.boxPoints(rotatedRect)
+            box = cv2.boxPoints(rotatedRect)
+            box = box.astype(int)
+            cv2.drawContours(overlay, [box], 0, (0, 255, 0), 2)
 
-            # length = max(w, h) * 0.5  # or a fixed length, e.g. 30
-            # angle_rad = math.radians(theta_deg)
-            # x_end = int(xc + length * math.cos(angle_rad))
-            # y_end = int(yc + length * math.sin(angle_rad))
+            length = max(w, h) * 0.5  # or a fixed length, e.g. 30
+            angle_rad = math.radians(theta_deg)
+            x_end = int(xc + length * math.cos(angle_rad))
+            y_end = int(yc + length * math.sin(angle_rad))
 
-            # cv2.circle(overlay, (int(xc), int(yc)), 4, (0, 0, 255), -1)
-            # cv2.line(
-            #     overlay,
-            #     (int(xc), int(yc)),
-            #     (x_end, y_end),
-            #     (255, 0, 0),  # blue orientation vector
-            #     2,
-            # )
-            # cv2.putText(
-            #     overlay,
-            #     label,
-            #     (int(xc), int(yc)),
-            #     cv2.FONT_HERSHEY_SIMPLEX,
-            #     0.6,
-            #     (0, 255, 0),
-            #     2,
-            # )
+            cv2.circle(overlay, (int(xc), int(yc)), 4, (0, 0, 255), -1)
+            cv2.line(
+                overlay,
+                (int(xc), int(yc)),
+                (x_end, y_end),
+                (255, 0, 0),  # blue orientation vector
+                2,
+            )
+            cv2.putText(
+                overlay,
+                label,
+                (int(xc), int(yc)),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.6,
+                (0, 255, 0),
+                2,
+            )
 
             # get camera data
             fx = self.camera_info.k[0]
@@ -364,43 +364,6 @@ class YoloDetector():
 
             if self.debug:
                 self.log_item("FRAME DET", item)
-
-                theta_deg = math.degrees(item['angle_rad'])
-                # draw
-
-                label = f"{class_name} {conf:.2f}"
-
-                theta_deg = math.degrees(item['angle_rad'])
-                w, h = item['size'][0], item['size'][1]
-
-                rotatedRect = ((xc, yc), (w, h), theta_deg)
-                cv2.boxPoints(rotatedRect)
-                box = cv2.boxPoints(rotatedRect)
-                box = box.astype(int)
-                cv2.drawContours(overlay, [box], 0, (0, 255, 0), 2)
-
-                length = max(w, h) * 0.5  # or a fixed length, e.g. 30
-                angle_rad = math.radians(theta_deg)
-                x_end = int(xc + length * math.cos(angle_rad))
-                y_end = int(yc + length * math.sin(angle_rad))
-
-                cv2.circle(overlay, (int(xc), int(yc)), 4, (0, 0, 255), -1)
-                cv2.line(
-                    overlay,
-                    (int(xc), int(yc)),
-                    (x_end, y_end),
-                    (255, 0, 0),  # blue orientation vector
-                    2,
-                )
-                cv2.putText(
-                    overlay,
-                    label,
-                    (int(xc), int(yc)),
-                    cv2.FONT_HERSHEY_SIMPLEX,
-                    0.6,
-                    (0, 255, 0),
-                    2,
-                )
 
             detection.append(item)
             
