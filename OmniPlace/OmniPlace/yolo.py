@@ -309,7 +309,7 @@ class YoloDetector:
                 f"Object depth: {obj_depth_m:.3f} m, height: {obj_height_m:.3f} m")
 
             # overlay drawing
-            label = f"{class_name} {i}, {old_theta_deg:.0f}deg - {theta_deg:.0f}deg, w={w:.0f}, h={h:.0f}, {conf:.2f}"
+            label = f"{class_name} {i}, {theta_deg:.0f}deg, {conf:.2f}"
 
             rotatedRect = ((xc, yc), (w, h), theta_deg)
             cv2.boxPoints(rotatedRect)
@@ -529,8 +529,8 @@ class YoloDetector:
         self.node.detections = self.final_detections
         self.node.mpi.scene.refresh_scene()
 
-        if self.debug:
-            self.plot_robot_camera_detections()
+        #if self.debug:
+        #    self.plot_robot_camera_detections()
 
         return True
 
@@ -648,6 +648,7 @@ class YoloDetector:
         return med
 
     def match_targets(self):
+        counter = 0
         for target in self.final_detections:
             if target["type"] == "target" and not target["matched"]:
                 candidates = [
@@ -659,7 +660,8 @@ class YoloDetector:
                 ]
 
                 if len(candidates) == 0:
-                    target["act_id"] = -1
+                    target["act_id"] = -counter
+                    counter += 1
                     continue
 
                 costs = [self.cost_fun(obj, target) for obj in candidates]
