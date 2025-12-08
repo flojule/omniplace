@@ -170,6 +170,7 @@ class MotionPlanner:
         execute: bool = False,
         path_name: Optional[str] = None,
         group_name: str = "fer_manipulator",
+        speed: float = 0.1,
     ) -> MotionPlanResponse:
         """
         Plan a robot path in joint space from a start configuration to a \
@@ -263,8 +264,8 @@ class MotionPlanner:
         motion_plan_request.group_name = group_name
         motion_plan_request.num_planning_attempts = 100
         motion_plan_request.allowed_planning_time = 10.0
-        motion_plan_request.max_velocity_scaling_factor = 0.3
-        motion_plan_request.max_acceleration_scaling_factor = 0.3
+        motion_plan_request.max_velocity_scaling_factor = speed
+        motion_plan_request.max_acceleration_scaling_factor = speed
         # update attached collision objects
         attached_collision_objs = self.fr_planning_scene.attached_objects
         attached_collision_object_list = list(attached_collision_objs.values())
@@ -303,6 +304,7 @@ class MotionPlanner:
         execute: bool = False,
         path_name: Optional[str] = None,
         group_name: str = "fer_manipulator",
+        speed: float = 0.1,
     ) -> MotionPlanResponse | None:
         """
         Plan a robot path in Cartesian (pose) space from a start pose \
@@ -407,8 +409,8 @@ class MotionPlanner:
         motion_plan_request.group_name = group_name
         motion_plan_request.num_planning_attempts = 100
         motion_plan_request.allowed_planning_time = 10.0
-        motion_plan_request.max_velocity_scaling_factor = 0.3
-        motion_plan_request.max_acceleration_scaling_factor = 0.3
+        motion_plan_request.max_velocity_scaling_factor = speed
+        motion_plan_request.max_acceleration_scaling_factor = speed
         # update attached collision objects
         attached_collision_objs = self.fr_planning_scene.attached_objects
         attached_collision_object_list = list(attached_collision_objs.values())
@@ -520,6 +522,7 @@ class MotionPlanner:
         configuration_name: str,
         save: bool = True,
         execute: bool = False,
+        speed: float = 0.1
     ) -> MotionPlanResponse | None:
         """
         Plan a robot path in from a start pose to a specified configuration.
@@ -580,7 +583,7 @@ class MotionPlanner:
                     zip(start_state.joint_state.name, start_state.joint_state.position)
                 )
             plan_result = await self.plan_path_joint(
-                goal_joint, start_joint, save, execute
+                goal_joint, start_joint, save, execute, speed=speed
             )
         # use pose planner if end configuration is pose
         elif path_type == "pose":

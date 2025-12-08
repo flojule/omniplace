@@ -265,12 +265,12 @@ class GraspObject(Node):
 
             # move robot directly over object
             self.get_logger().info(f"[{name}] Moving to above object pose")
-            await self.mpi.plan_path_pose(pose_10, execute=True)
+            await self.mpi.plan_path_pose(pose_10, execute=True, speed=0.3)
 
             self.get_logger().info(
                 f"[{name}] Moving to grasp object pose {pose_20.position.z}"
             )
-            await self.mpi.plan_path_pose(pose_20, execute=True)
+            await self.mpi.plan_path_pose(pose_20, execute=True, speed=0.1)
 
             self.get_logger().info("attaching object")
             self.mpi.scene.attach_object(f"object_{obj['yolo_id']}_{obj['act_id']}")
@@ -279,16 +279,16 @@ class GraspObject(Node):
             await self.close_gripper()
             self.get_logger().info(f"[{name}] gripper closed")
             self.get_logger().info(f"[{name}] Lifting object")
-            await self.mpi.plan_path_pose(pose_10, execute=True)
+            await self.mpi.plan_cartesian_path(pose_10, execute=True)
 
             self.get_logger().info(f"[{name}] Moving above target")
-            await self.mpi.plan_path_pose(pose_30, execute=True)
+            await self.mpi.plan_path_pose(pose_30, execute=True, speed=0.3)
 
             self.get_logger().info(f"[{name}] Matching target orientation {pose_40}")
-            await self.mpi.plan_path_pose(pose_40, execute=True)
+            await self.mpi.plan_path_pose(pose_40, execute=True, speed=0.3)
 
             self.get_logger().info(f"[{name}] Moving to place pose {pose_50}")
-            await self.mpi.plan_path_pose(pose_50, execute=True)
+            await self.mpi.plan_path_pose(pose_50, execute=True, speed=0.1)
 
             self.get_logger().info(f"[{name}] Opening gripper to release")
             await self.open_gripper()
@@ -302,7 +302,7 @@ class GraspObject(Node):
 
             self.get_logger().info("moving to home pose")
             await self.mpi.plan_path_named_pose(
-                None, self.home_path, "home", execute=True
+                None, self.home_path, "home", execute=True, speed=0.3
             )
 
             return True

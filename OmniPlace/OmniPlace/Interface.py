@@ -24,6 +24,7 @@ class MotionPlanningInterface:
         execute=False,
         path_name=None,
         group_name='fer_manipulator',
+        speed=0.1
     ):
         """
         Plan a motion path between a start pose and end pose.
@@ -64,6 +65,7 @@ class MotionPlanningInterface:
             execute=execute,
             path_name=path_name,
             group_name=group_name,
+            speed=speed
         )
 
     async def plan_path_joint(
@@ -74,6 +76,7 @@ class MotionPlanningInterface:
         execute=False,
         path_name=None,
         group_name='fer_manipulator',
+        speed=0.1
     ):
         """
         Plan a robot path in joint space from a start configuration to a \
@@ -115,6 +118,7 @@ class MotionPlanningInterface:
             execute=execute,
             path_name=path_name,
             group_name=group_name,
+            speed=speed
         )
 
     async def plan_cartesian_path(
@@ -173,6 +177,7 @@ class MotionPlanningInterface:
         configuration_name,
         save=True,
         execute=False,
+        speed=0.1,
     ):
         """
         Plan a robot path in from a start pose to a specified configuration.
@@ -207,6 +212,7 @@ class MotionPlanningInterface:
             configuration_name=configuration_name,
             save=save,
             execute=execute,
+            speed=speed
         )
 
     async def execute_trajectory(self, traj):
