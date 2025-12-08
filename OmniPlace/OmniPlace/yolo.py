@@ -17,7 +17,10 @@ from tf2_ros import Buffer, TransformException, TransformListener
 from ultralytics import YOLO
 from visualization_msgs.msg import MarkerArray
 
-from OmniPlace.actual_pose import actual_pose
+import matplotlib.pyplot as plt
+import matplotlib.patches as patches
+
+from OmniPlace.actual_pose import actual_pose, get_whr_obb
 
 MESH_PATHS = {
     "square": "package://OmniPlace/meshes/square.stl",
@@ -114,13 +117,14 @@ class YoloDetector:
         pos = item["pose"].pose.position
         ori = item["pose"].pose.orientation
         size = item["size"]
-        angle = item["angle_rad"]
+        q = [ori.x, ori.y, ori.z, ori.w]
+        _, _, angle = Rot.from_quat(q).as_euler("xyz", degrees=True)
         self.node.get_logger().info(
             f"{prefix} yolo_id={item['yolo_id']}, "
             f"type={item['type']}, act_id={item['act_id']}, "
             f"pos=({pos.x:.3f}, {pos.y:.3f}, {pos.z:.3f}) ori=({ori.x:.3f}, {ori.y:.3f}, {ori.z:.3f} {ori.w:.3f}), "
             f"size=(w={size[0]:.3f}, h={size[1]:.3f}, z_height={size[2]:.3f}),"
-            f"angle={angle}",
+            f"angle={angle}deg",
         )
 
     def camera_info_cb(self, msg):
@@ -216,7 +220,7 @@ class YoloDetector:
             removed_any = False
 
             for i, obb in enumerate(r.obb):
-                xc, yc, w_box, h_box, rot = obb.xywhr[0].tolist()
+                xc, yc, _, _, _ = obb.xywhr[0].tolist()
 
                 inside_ignore = (x0 <= xc <= x1) and (y0 <= yc <= y1)
 
@@ -279,29 +283,33 @@ class YoloDetector:
         # reset detected objects and targets every frame update
         detection = []
         for i, obb in enumerate(obb_list):
+            self.node.get_logger().info(f"Processing OBB {i}")
             conf = float(obb.conf[0])
 
-            if conf < 0.65:
+            if conf < 0.7:
                 continue
 
-            xc, yc, w, h, theta_rad_raw = obb.xywhr[0].tolist()
-            # self.node.get_logger().info(f"OBB raw data: {obb}")
-            theta_rad = theta_rad_raw
-            if h > w:
-                theta_rad = theta_rad + math.pi / 2.0
-                w, h = h, w
-            theta_rad = (theta_rad + math.pi) % (2.0 * math.pi) - math.pi
-            theta_deg = math.degrees(theta_rad)
-
-            obj_depth_m, obj_height_m = self.get_depth(self.depth_frame, xc, yc, w, h)
-            self.node.get_logger().info(f"{obj_depth_m} {obj_height_m} {theta_deg}")
-
-            # self.node.get_logger().info(f"Bounding Box {i}: center= ({xc},{yc}), w={w}, h={h}, angle={theta_deg:.1f}°")
             cls_id = int(obb.cls[0])
             class_name = self.model.names[cls_id]
 
+            xc, yc, w, h, theta_rad = obb.xywhr[0].tolist()
+            old_theta_deg = math.degrees(theta_rad)
+            if class_name == "rectangle":
+                self.node.get_logger().info(f"Rectangle detected: {w} x {h}, angle={old_theta_deg}")
+                w, h, theta_rad = get_whr_obb(obb)
+                self.node.get_logger().info(f"Rectangle adjusted: {w} x {h}, angle={math.degrees(theta_rad)}")
+
+            theta_deg = math.degrees(theta_rad)
+
+            obj_depth_m, obj_height_m = self.get_depth(self.depth_frame, xc, yc, w, h)
+
+            self.node.get_logger().info(
+                f"Bounding Box {i}: center= ({xc:.0f},{yc:.0f}), "
+                f"w={w:.0f}, h={h:.0f}, angle={theta_deg:.1f}deg\n"
+                f"Object depth: {obj_depth_m:.3f} m, height: {obj_height_m:.3f} m")
+
             # overlay drawing
-            label = f"{class_name} {conf:.2f}"
+            label = f"{class_name} {i}, {old_theta_deg:.0f}deg - {theta_deg:.0f}deg, w={w:.0f}, h={h:.0f}, {conf:.2f}"
 
             rotatedRect = ((xc, yc), (w, h), theta_deg)
             cv2.boxPoints(rotatedRect)
@@ -309,7 +317,7 @@ class YoloDetector:
             box = box.astype(int)
             cv2.drawContours(overlay, [box], 0, (0, 255, 0), 2)
 
-            length = max(w, h) * 0.5  # or a fixed length, e.g. 30
+            length = max(w, h) * 0.5
             angle_rad = math.radians(theta_deg)
             x_end = int(xc + length * math.cos(angle_rad))
             y_end = int(yc + length * math.sin(angle_rad))
@@ -370,14 +378,12 @@ class YoloDetector:
                 "type": None,
                 "pose": aPose_robot_base,
                 "act_id": None,
-                "angle_rad": theta_rad,
-                "angle_raw_rad": theta_rad_raw,
                 "matched": False,
+                "conf": conf,
+                "obb": [xc, yc, w, h, theta_rad]
             }
 
-            self.node.get_logger().info(f"Initial angle: {item['angle_rad']}")
             self.minimize_angle(item)
-            self.node.get_logger().info(f"Minimized angle: {item['angle_rad']}")
 
             if self.debug:
                 self.log_item("FRAME DET", item)
@@ -519,10 +525,12 @@ class YoloDetector:
             self.node.get_logger().info("Final detections after grouping & typing:")
             for i, obj in enumerate(self.final_detections):
                 self.log_item(f"FINAL[{i}]", obj)
-        # self.publish_markers_for_final_detections()
 
         self.node.detections = self.final_detections
         self.node.mpi.scene.refresh_scene()
+
+        if self.debug:
+            self.plot_robot_camera_detections()
 
         return True
 
@@ -602,6 +610,17 @@ class YoloDetector:
         sizes = np.array([i["size"] for i in group])
         median_size = np.median(sizes, axis=0)
 
+        # median size in camera frame
+        obbs = np.array([i["obb"] for i in group])
+        xc, yc, w, h, theta_rad = obbs[:, 0], obbs[:, 1], obbs[:, 2], obbs[:, 3], obbs[:, 4]
+        xc_med = np.median(xc)
+        yc_med = np.median(yc)
+        w_med = np.median(w)
+        h_med = np.median(h)
+        theta_med = np.median(theta_rad)
+
+        obb_med = [xc_med, yc_med, w_med, h_med, theta_med]
+
         # Start with first item as base
         med = deepcopy(group[0])
 
@@ -617,9 +636,8 @@ class YoloDetector:
             float(median_size[2]),
         ]
 
-        if "angle_rad" in group[0]:
-            angles = np.array([g["angle_rad"] for g in group], dtype=float)
-            med["angle_rad"] = float(np.median(angles))
+        # Update obb
+        med["obb"] = obb_med
 
         if self.debug:
             self.node.get_logger().info("Final detections after grouping & typing:")
@@ -775,14 +793,11 @@ class YoloDetector:
         out.pose = pose_out
         out.pose.position.z = 0.05 / 2
 
-        # zero out roll and pitch
         q = out.pose.orientation
         quat = [q.x, q.y, q.z, q.w]
         r = Rot.from_quat(quat)
         roll, pitch, yaw = r.as_euler("xyz", degrees=False)
         qx, qy, qz, qw = Rot.from_euler("xyz", [roll, pitch, yaw]).as_quat()
-        # _, _, yaw = euler_from_quaternion(quat)
-        # qx, qy, qz, qw = quaternion_from_euler(0.0, 0.0, yaw)
         out.pose.orientation = Quaternion(x=qx, y=qy, z=qz, w=qw)
         return out
 
@@ -852,8 +867,10 @@ class YoloDetector:
         pos = item["pose"].pose.position
         ori = item["pose"].pose.orientation
         size = item["size"]
-        angle_rad = item.get("angle_rad", 0.0)
-        angle_deg = math.degrees(angle_rad)
+
+        # get yaw angle from quaternion
+        q = [ori.x, ori.y, ori.z, ori.w]
+        _, _, angle_deg = Rot.from_quat(q).as_euler("xyz", degrees=True)
 
         self.node.get_logger().info(
             f"{prefix} yolo_id={item['yolo_id']}, "
@@ -861,54 +878,139 @@ class YoloDetector:
             f"pos=({pos.x:.3f}, {pos.y:.3f}, {pos.z:.3f}) "
             f"ori=({ori.x:.3f}, {ori.y:.3f}, {ori.z:.3f} {ori.w:.3f}), "
             f"size=(w={size[0]:.3f}, h={size[1]:.3f}, z_height={size[2]:.3f}), "
-            f"angle={angle_rad:.3f} rad ({angle_deg:.1f} deg)"
+            f"angle={angle_deg:.1f} deg)"
         )
 
     def minimize_angle(self, item: dict):
-        """
-        Update angle to be as close to 0 as possible.
-
-        Shape IDs:
-        0: triangle
-        1: rectangle
-        2: square
-        3: circle
-        """
+        """Update angle to be as close to 0 as possible."""
         shape = item["yolo_id"]
+        ori = item["pose"].pose.orientation
 
-        # w, h = item['size'][0], item['size'][1]
-        # item['size'][0] = h
-        # item['size'][1] = w
-        # item['angle_rad'] += math.pi/2
-        angle_deg = math.degrees(item["angle_rad"])
+        # get yaw angle from quaternion
+        q = [ori.x, ori.y, ori.z, ori.w]
+        _, _, angle_rad = Rot.from_quat(q).as_euler("xyz", degrees=False)
+
+        angle_deg = math.degrees(angle_rad)
+
         self.node.get_logger().info(
-            f"This is the angle degree for {angle_deg}, for {item['yolo_id']}"
+            f"{item['yolo_id']}: angle {angle_deg:.1f} deg before wrapping"
         )
+        
         if shape == "circle":
-            item["angle_rad"] = 0.0
+            angle_rad = 0.0
         elif shape == "square":
-            item["angle_rad"] = self.wrap_angle(item["angle_rad"], math.pi / 2)
+            angle_rad = self.wrap_angle(angle_rad, math.pi / 2)
         elif shape == "rectangle":
-            item["angle_rad"] = self.wrap_angle(item["angle_rad"], math.pi)
+            w, h = item["size"][0:2]
+            if w < h:
+                self.node.get_logger().warning(f"{item['yolo_id']}, w < h")
+            angle_rad = self.wrap_angle(angle_rad, math.pi)
         elif shape == "triangle":
-            item["angle_rad"] = self.wrap_angle(item["angle_rad"], 2.0 * math.pi / 3)
+            angle_rad = self.wrap_angle(angle_rad, 2.0 * math.pi / 3)
 
-        angle_deg = math.degrees(item["angle_rad"])
+        angle_deg = math.degrees(angle_rad)
         self.node.get_logger().info(
-            f"This is the angle degree after wrapping {angle_deg}, for {item['yolo_id']}"
+            f"{item['yolo_id']}: angle {angle_deg:.1f} deg after wrapping"
         )
-        x, y, z, w = Rot.from_euler("xyz", [0.0, 0.0, item["angle_rad"]]).as_quat()
-        # x, y, z, w = quaternion_from_euler(0.0, 0.0, item["angle_rad"])
+        x, y, z, w = Rot.from_euler("xyz", [0.0, 0.0, angle_rad]).as_quat()
         item["pose"].pose.orientation = Quaternion(x=x, y=y, z=z, w=w)
-
-        # item['pose'].pose.orientation = Quaternion(
-        #     x=0.0,
-        #     y=0.0,
-        #     z=math.sin(item['angle_rad']/2),
-        #     w=math.cos(item['angle_rad']/2)
-        # )
 
     def wrap_angle(self, angle_rad: float, wrap_range: float) -> float:
         """Wrap angle to [-wrap_range/2, wrap_range/2]."""
         wrapped = (angle_rad + wrap_range / 2) % wrap_range - wrap_range / 2
         return wrapped
+
+    def plot_robot_camera_detections(self):
+        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 6))
+        ax1.set_title("Detections in Robot Base Frame")
+        ax2.set_title("Detections in Camera Frame")
+
+        for item in self.final_detections:
+            # --- Robot frame: from pose + size + angle_rad ---
+            pos = item["pose"].pose.position
+            size = item["size"]
+            ori = item["pose"].pose.orientation
+            q = [ori.x, ori.y, ori.z, ori.w]
+            _, _, theta_robot = Rot.from_quat(q).as_euler("xyz", degrees=False)
+
+            # corners in robot frame
+            robot_corners = self.get_corners(
+                pos.x,
+                pos.y,
+                size[0],
+                size[1],
+                theta_robot,
+            )
+
+            # plot contour (closed polygon)
+            poly_robot = patches.Polygon(
+                robot_corners,
+                closed=True,
+                linewidth=1,
+                edgecolor="r",
+                facecolor="none",
+            )
+            ax1.add_patch(poly_robot)
+            ax1.plot(pos.x, pos.y, "bo")  # center point
+
+            # --- Camera frame: from obb = (xc, yc, w, h, theta_rad) ---
+            xc, yc, w, h, theta_cam = item["obb"]
+            yc = -yc  # invert y for camera frame
+            theta_cam = -theta_cam # + np.pi/2  # invert angle for camera frame
+            cam_corners = self.get_corners(
+                xc,
+                yc,
+                w,
+                h,
+                theta_cam,
+            )
+
+            poly_cam = patches.Polygon(
+                cam_corners,
+                closed=True,
+                linewidth=1,
+                edgecolor="g",
+                facecolor="none",
+            )
+            ax2.add_patch(poly_cam)
+            ax2.plot(xc, yc, "bo")  # center point
+
+        ax1.set_xlabel("X (m)")
+        ax1.set_ylabel("Y (m)")
+        ax1.axis("equal")
+
+        ax2.set_xlabel("X (m)")
+        ax2.set_ylabel("Y (m)")
+        ax2.axis("equal")
+        plt.show()
+
+    def get_corners(self, xc, yc, w, h, theta_rad):
+        """
+        Compute 4 corners of an oriented bounding box from center, width, height, and angle.
+        Returns corners as a (4, 2) array in order.
+        """
+        # Half sizes
+        dx = w / 2.0
+        dy = h / 2.0
+
+        # Local corners in box frame (centered at origin, axis-aligned)
+        # Order: bottom-left, bottom-right, top-right, top-left
+        local_corners = np.array([
+            [-dx, -dy],
+            [ dx, -dy],
+            [ dx,  dy],
+            [-dx,  dy],
+        ])
+
+        # Rotation matrix for theta_rad (counterclockwise, standard math convention)
+        c = math.cos(theta_rad)
+        s = math.sin(theta_rad)
+        R = np.array([[c, -s],
+                    [s,  c]])
+
+        # Rotate and translate to global frame
+        rotated = local_corners @ R.T
+        corners = rotated + np.array([xc, yc])
+
+        return corners
+    
