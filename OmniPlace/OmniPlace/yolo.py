@@ -135,6 +135,64 @@ class YoloDetector:
             msg, desired_encoding="passthrough"
         )
 
+    def apply_mask(self, bgr: np.ndarray) -> np.ndarray:
+        hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
+
+        lower_red1  = np.array([0,   80,  50], dtype=np.uint8)
+        upper_red1  = np.array([10, 255, 255], dtype=np.uint8)
+        lower_red2  = np.array([170, 80,  50], dtype=np.uint8)
+        upper_red2  = np.array([180,255, 255], dtype=np.uint8)
+        mask_red1   = cv2.inRange(hsv, lower_red1, upper_red1)
+        mask_red2   = cv2.inRange(hsv, lower_red2, upper_red2)
+        mask_red    = cv2.bitwise_or(mask_red1, mask_red2)
+
+        lower_orange = np.array([10,  80,  50], dtype=np.uint8)
+        upper_orange = np.array([30, 255, 255], dtype=np.uint8)
+        mask_orange  = cv2.inRange(hsv, lower_orange, upper_orange)
+
+        lower_black = np.array([0,   0,   0],   dtype=np.uint8)
+        upper_black = np.array([180, 255, 60], dtype=np.uint8)
+        mask_black  = cv2.inRange(hsv, lower_black, upper_black)
+
+        mask = cv2.bitwise_or(mask_red, mask_orange)
+        mask = cv2.bitwise_or(mask, mask_black)
+
+        kernel = np.ones((3, 3), np.uint8)
+        mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN,  kernel, iterations=1)
+        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel, iterations=1)
+        return mask
+
+    def refine_angle_from_image_for_rectangles(self, bgr: np.ndarray, detection):
+        x_c, y_c, w, h, theta_pred = detection
+
+        H, W = bgr.shape[:2]
+        pad = int(max(w, h) * 0.6)
+        x0 = max(int(x_c - pad), 0)
+        x1 = min(int(x_c + pad), W)
+        y0 = max(int(y_c - pad), 0)
+        y1 = min(int(y_c + pad), H)
+
+        crop = bgr[y0:y1, x0:x1]
+        if crop.size == 0:
+            return theta_pred
+
+        mask = self.apply_mask(crop)
+        contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        if not contours:
+            return theta_pred
+
+        cnt = max(contours, key=cv2.contourArea)
+        rect = cv2.minAreaRect(cnt)
+        (cx_local, cy_local), (w_local, h_local), angle_deg = rect
+
+        theta_rad = math.radians(angle_deg)
+        if h_local > w_local:
+            theta_rad += math.pi / 2.0
+
+        theta_rad = (theta_rad + math.pi) % (2.0 * math.pi) - math.pi
+        return theta_rad
+
+
     def get_ignore_region_rect(self, img_shape):
         """
         If we have a live AprilTag bbox, use that; otherwise fall back
@@ -241,6 +299,45 @@ class YoloDetector:
                 r.obb = r.obb[:0]
 
         return results
+    
+    def adjust_obb_angle_and_for_rectangles(self, class_name: str, obb, img: np.ndarray):
+
+        xc, yc, w, h, theta_rad = obb.xywhr[0].tolist()
+
+        if class_name == "rectangle":
+            old_theta_deg = math.degrees(theta_rad)
+            self.node.get_logger().info(
+                f"Rectangle detected: {w} x {h}, angle={old_theta_deg:.1f}"
+            )
+
+            w, h, theta_rad = get_whr_obb(obb)
+
+            obb.xywhr[0, 2] = w
+            obb.xywhr[0, 3] = h
+            obb.xywhr[0, 4] = theta_rad
+
+            self.node.get_logger().info(
+                f"Rectangle adjusted: {w} x {h}, angle={math.degrees(theta_rad):.1f}"
+            )
+
+        if class_name in ("square", "rectangle"):
+            aspect = min(w, h) / max(w, h) if max(w, h) > 0 else 0.0
+            if aspect > 0.8:
+                theta_before = math.degrees(theta_rad)
+                theta_refined = self.refine_angle_from_image_for_rectangles(
+                    img, (xc, yc, w, h, theta_rad)
+                )
+                theta_rad = theta_refined
+                obb.xywhr[0, 4] = theta_refined  # keep OBB angle in sync
+
+                self.node.get_logger().info(
+                    f"{class_name}: refine angle {theta_before:.1f} -> "
+                    f"{math.degrees(theta_rad):.1f} deg (squarish box)"
+                )
+
+        theta_deg = math.degrees(theta_rad)
+        return xc, yc, w, h, theta_rad, theta_deg
+
 
     def callback(self, msg):
         # self.node.get_logger().info(f"{self.yolo_state}")
@@ -292,14 +389,9 @@ class YoloDetector:
             cls_id = int(obb.cls[0])
             class_name = self.model.names[cls_id]
 
-            xc, yc, w, h, theta_rad = obb.xywhr[0].tolist()
-            old_theta_deg = math.degrees(theta_rad)
-            if class_name == "rectangle":
-                self.node.get_logger().info(f"Rectangle detected: {w} x {h}, angle={old_theta_deg}")
-                w, h, theta_rad = get_whr_obb(obb)
-                self.node.get_logger().info(f"Rectangle adjusted: {w} x {h}, angle={math.degrees(theta_rad)}")
-
-            theta_deg = math.degrees(theta_rad)
+            xc, yc, w, h, theta_rad, theta_deg = self.adjust_obb_angle_and_for_rectangles(
+                class_name, obb, img
+            )
 
             obj_depth_m, obj_height_m = self.get_depth(self.depth_frame, xc, yc, w, h)
 
