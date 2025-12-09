@@ -1,7 +1,5 @@
 """Integration Script"""
 
-import math
-
 import numpy as np
 import rclpy
 from geometry_msgs.msg import Pose, Quaternion
@@ -17,7 +15,7 @@ from OmniPlace.Interface import MotionPlanningInterface
 from OmniPlace.planning_scene import PlanningScene
 from OmniPlace.robot_state import RobotState as frRobotState
 from OmniPlace.yolo import YOLO_STATE, YoloDetector
-
+import copy
 
 class GraspObject(Node):
     def __init__(self):
@@ -71,32 +69,6 @@ class GraspObject(Node):
         self.get_logger().info("Loading planning scene from YAML...")
         self.mpi.scene.load_planning_scene(self.scene_path)
 
-    def wrap_pi(self, a: float) -> float:
-        return (a + math.pi) % (2.0 * math.pi) - math.pi
-
-    def symmetry_align_yaw(
-        self, yaw_object: float, yaw_target: float, sym_order: int
-    ) -> float:
-        """
-        sym_order = 1 trapezoid -> no symmetry
-        sym_order = 2 rectangle -> 180° symmetry
-        sym_order = 5 star -> 72° symmetry
-        """
-        if sym_order == 0:
-            return yaw_object
-        base = 2.0 * math.pi / sym_order
-        best_yaw = yaw_target
-        best_diff = math.inf
-
-        for k in range(-sym_order, sym_order + 1):
-            candidate = yaw_target + k * base
-            diff = abs(self.wrap_pi(candidate - yaw_object))
-
-            if diff < best_diff:
-                best_diff = diff
-                best_yaw = candidate
-        return self.wrap_pi(best_yaw)
-
     def init_calibration_cb(self, request, response):
         self.get_logger().info("Starting one-time camera calibration...")
         success = self.yolo.calibrate_camera_to_robot()
@@ -121,6 +93,32 @@ class GraspObject(Node):
             width=0.001, speed=0.05, adaptive_stop=True
         )
         return result
+    
+    async def scan_and_update(self):
+        """Use existing YOLO scan pipeline to refresh objects & targets."""
+        self.get_logger().info("Re-scanning scene...")
+
+        # return to home so the camera has full visibility
+        await self.mpi.plan_path_named_pose(None, self.home_path, "home", execute=True)
+
+        # run YOLO scan exactly as before
+        self.objects = []
+        self.targets = []
+        self.detections = []
+        self.yolo.clear_buffer()
+        self.get_logger().info("about to start scan")
+        self.yolo.start_scan()
+        self.get_logger().info("starting scan")
+        while self.yolo.yolo_state != YOLO_STATE.SCAN_COMPLETE:
+            rclpy.spin_once(self, timeout_sec=0.01)
+
+        detections = self.yolo.get_detections()
+
+        self.objects = [d for d in detections if d["type"] == "object"]
+        self.targets = [d for d in detections if d["type"] != "object"]
+
+        self.get_logger().info(f"Updated objects = {len(self.objects)}, targets = {len(self.targets)}")
+
 
     def yolo_cb(self, request, response):
         self.get_logger().info("Initialization ...")
@@ -164,7 +162,7 @@ class GraspObject(Node):
         self.mpi.scene.refresh_scene()
         # Fresh scan before every pick session
         self.init_calibration_cb(Trigger.Request(), Trigger.Response())
-        self.yolo_cb(Trigger.Request(), Trigger.Response())
+        await self.scan_and_update()
 
         if not self.objects or not self.targets:
             self.get_logger().error("No detections found!")
@@ -173,19 +171,24 @@ class GraspObject(Node):
             return response
 
         success_count = 0
-        for obj in self.objects[:]:  # copy since we’ll modify list
+        while self.objects:
+            obj = self.objects[0]   # always pick first object
             tgt = self.find_target(obj)
             if tgt is None:
+                self.get_logger().warn(f"No target found for {obj['yolo_id']}")
+                self.objects.pop(0)
                 continue
-
+            
             self.get_logger().info(f"Picking {obj['yolo_id']} → placing to target")
             ok = await self.execute_task(obj, tgt)
+
             if ok:
                 success_count += 1
-                self.objects.remove(obj)
-                self.targets.remove(tgt)
             else:
                 self.get_logger().warn(f"Failed to pick {obj['yolo_id']}")
+            
+            # Refresh scene after each attempt (success OR failure)
+            await self.scan_and_update()
 
         await self.mpi.plan_path_named_pose(None, self.home_path, "home", execute=True)
         response.success = success_count > 0
@@ -258,7 +261,7 @@ class GraspObject(Node):
             pose_50.orientation = pose_40.orientation
 
             # Match target orientation
-            pose_60 = pose_40
+            pose_60 = copy.deepcopy(pose_40)
 
             self.get_logger().info(f"[{name}] Opening gripper")
             await self.open_gripper()
@@ -278,6 +281,15 @@ class GraspObject(Node):
             self.get_logger().info(f"[{name}] Closing gripper")
             await self.close_gripper()
             self.get_logger().info(f"[{name}] gripper closed")
+
+            # confirm we actually grasped the object
+            if not self.check_grasp():
+                self.get_logger().warn(f"[{name}] Grasp failed")
+                await self.mpi.plan_cartesian_path(pose_10, execute=True)
+                self.mpi.scene.detach_object(f"object_{obj['yolo_id']}_{obj['act_id']}")
+                return False
+
+
             self.get_logger().info(f"[{name}] Lifting object")
             await self.mpi.plan_cartesian_path(pose_10, execute=True)
 
@@ -319,7 +331,18 @@ class GraspObject(Node):
         qx, qy, qz, qw = quaternion_from_euler(roll + np.pi, pitch, yaw)
         q_out = Quaternion(x=qx, y=qy, z=qz, w=qw)
         return q_out
+    
+    def check_grasp(self):
+        while self.fr_robot_state.current_joint_state is None:
+            pass
 
+        current_state = self.fr_robot_state.current_joint_state
+        joint_names = ["fer_finger_joint1", "fer_finger_joint2"]
+        current_positions = [
+            current_state.position[current_state.name.index(j)] for j in joint_names
+        ]
+        width = abs(current_positions[1] - current_positions[0])
+        return width > 0.02
 
 def main(args=None):
     rclpy.init(args=args)
