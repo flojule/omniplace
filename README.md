@@ -5,7 +5,7 @@ Authors: Aravind, Saif, Rob, Florian
 
 Here is a video of the robot in the real world performing the task:
 
-    https://github.com/user-attachments/assets/ced21cce-3312-4ef0-96e2-b590ad0f05ca
+    https://github.com/user-attachments/assets/72e551f8-d38d-4145-9d71-8c83cbf5930c
 
 
 ## Simulation:
