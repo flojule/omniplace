@@ -1,4 +1,4 @@
-home:
+home1:
   type: joint
   joints:
     fer_joint1: 0.0
@@ -8,6 +8,18 @@ home:
     fer_joint5: 0.0
     fer_joint6: 1.571
     fer_joint7: 0.785
+
+home:
+  type: joint
+  joints:
+    fer_joint1: 1.15192
+    fer_joint2: -0.541052
+    fer_joint3: -0.820305
+    fer_joint4: -1.64061
+    fer_joint5: -0.401426
+    fer_joint6: 1.23918
+    fer_joint7: 1.09956
+
 
 named_config_2:
   type: pose

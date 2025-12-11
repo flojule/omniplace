@@ -12,7 +12,7 @@ boxes:
         z: 0.0
         w: 1.0
     dimensions:
-      x: 1.0
-      y: 0.6
+      x: 3.0
+      y: 3.0
       z: 0.1
   

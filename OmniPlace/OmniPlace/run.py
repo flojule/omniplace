@@ -119,7 +119,7 @@ class GraspObject(Node):
 
         self.get_logger().info(f"Updated objects = {len(self.objects)}, targets = {len(self.targets)}")
 
-
+    
     def yolo_cb(self, request, response):
         self.get_logger().info("Initialization ...")
 
@@ -160,9 +160,14 @@ class GraspObject(Node):
         # move robot to home
         await self.mpi.plan_path_named_pose(None, self.home_path, "home", execute=True)
         self.mpi.scene.refresh_scene()
-        # Fresh scan before every pick session
+        # calibrate robot
         self.init_calibration_cb(Trigger.Request(), Trigger.Response())
+        # move to scan position
+        self.get_logger().info("moving to scan position")
+        await self.mpi.plan_path_named_pose(None, self.home_path, "home", execute=True)
         await self.scan_and_update()
+        self.get_logger().info("Opening gripper")
+        await self.open_gripper()
 
         if not self.objects or not self.targets:
             self.get_logger().error("No detections found!")
@@ -186,6 +191,7 @@ class GraspObject(Node):
                 success_count += 1
             else:
                 self.get_logger().warn(f"Failed to pick {obj['yolo_id']}")
+                
             
             # Refresh scene after each attempt (success OR failure)
             await self.scan_and_update()
@@ -263,9 +269,6 @@ class GraspObject(Node):
             # Match target orientation
             pose_60 = copy.deepcopy(pose_40)
 
-            self.get_logger().info(f"[{name}] Opening gripper")
-            await self.open_gripper()
-
             # move robot directly over object
             self.get_logger().info(f"[{name}] Moving to above object pose")
             await self.mpi.plan_path_pose(pose_10, execute=True, speed=0.3)
@@ -287,6 +290,7 @@ class GraspObject(Node):
                 self.get_logger().warn(f"[{name}] Grasp failed")
                 await self.mpi.plan_cartesian_path(pose_10, execute=True)
                 self.mpi.scene.detach_object(f"object_{obj['yolo_id']}_{obj['act_id']}")
+                await self.open_gripper()
                 return False
 
 
@@ -322,6 +326,11 @@ class GraspObject(Node):
             self.get_logger().error(
                 f"Exception in pick_and_place_one for '{name}': {e}"
             )
+            await self.mpi.plan_path_named_pose(
+                None, self.home_path, "home", execute=True, speed=0.3
+            )
+            self.get_logger().info(f"[{name}] Opening gripper to release")
+            await self.open_gripper()
             return False
 
     def rotate_to_finger_frame(self, q_in: Quaternion):
@@ -335,14 +344,13 @@ class GraspObject(Node):
     def check_grasp(self):
         while self.fr_robot_state.current_joint_state is None:
             pass
-
+        
         current_state = self.fr_robot_state.current_joint_state
         joint_names = ["fer_finger_joint1", "fer_finger_joint2"]
         current_positions = [
             current_state.position[current_state.name.index(j)] for j in joint_names
         ]
-        width = abs(current_positions[1] - current_positions[0])
-        return width > 0.02
+        return current_positions[0] > 0.001
 
 def main(args=None):
     rclpy.init(args=args)

@@ -42,7 +42,7 @@ class YoloDetector:
         self.node = node
         self.scan = True
         self.bridge = CvBridge()
-        self.debug = True
+        self.debug = False
         self.node.declare_parameter("training", False)
         self.training = self.node.get_parameter("training").value
 
@@ -111,21 +111,6 @@ class YoloDetector:
         dictionary_id = cv2.aruco.__getattribute__(dict_name)
         self.aruco_dict = cv2.aruco.getPredefinedDictionary(dictionary_id)
         self.aruco_params = cv2.aruco.DetectorParameters()
-
-    def log_item(self, prefix: str, item: dict):
-        """Log a single detection"""
-        pos = item["pose"].pose.position
-        ori = item["pose"].pose.orientation
-        size = item["size"]
-        q = [ori.x, ori.y, ori.z, ori.w]
-        _, _, angle = Rot.from_quat(q).as_euler("xyz", degrees=True)
-        self.node.get_logger().info(
-            f"{prefix} yolo_id={item['yolo_id']}, "
-            f"type={item['type']}, act_id={item['act_id']}, "
-            f"pos=({pos.x:.3f}, {pos.y:.3f}, {pos.z:.3f}) ori=({ori.x:.3f}, {ori.y:.3f}, {ori.z:.3f} {ori.w:.3f}), "
-            f"size=(w={size[0]:.3f}, h={size[1]:.3f}, z_height={size[2]:.3f}),"
-            f"angle={angle}deg",
-        )
 
     def camera_info_cb(self, msg):
         self.camera_info = msg
@@ -485,10 +470,7 @@ class YoloDetector:
         # Publish results
         self.pub_overlay.publish(self.bridge.cv2_to_imgmsg(overlay, "bgr8"))
 
-        if self.debug:
-            cv2.imshow("overlay", overlay)
-            # debug_bgr = cv2.merge([mask, mask, mask])
-            # cv2.imshow("mask", debug_bgr)
+        cv2.imshow("overlay", overlay)
 
         cv2.waitKey(1)
         # append detections to buffer
