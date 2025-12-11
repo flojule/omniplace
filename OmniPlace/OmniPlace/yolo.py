@@ -60,7 +60,6 @@ class YoloDetector:
         self.node = node
         self.scan = True
         self.bridge = CvBridge()
-        self.debug = False
         self.node.declare_parameter('training', False)
         self.training = self.node.get_parameter('training').value
 
@@ -262,12 +261,10 @@ class YoloDetector:
         tag_corners_px = [(float(p[0]), float(p[1])) for p in pts]
 
         self.update_apriltag_bbox(tag_corners_px)
-
-        if self.debug:
-            self.node.get_logger().info(
-                f'ArUco tag corners: {tag_corners_px}, bbox={
-                    self.apriltag_bbox}'
-            )
+        self.node.get_logger().debug(
+            f'ArUco tag corners: {tag_corners_px}, bbox={
+                self.apriltag_bbox}'
+        )
 
     def update_apriltag_bbox(self, tag_corners_px):
         """Update ArUco tag bbox from corner pixel coordinates."""
@@ -305,8 +302,8 @@ class YoloDetector:
 
                 keep_indices.append(i)
 
-            if removed_any and self.debug:
-                self.node.get_logger().info(
+            if removed_any:
+                self.node.get_logger().debug(
                     'removed ArUco detection within ignore region'
                 )
 
@@ -324,7 +321,7 @@ class YoloDetector:
 
         if class_name == 'rectangle':
             old_theta_deg = math.degrees(theta_rad)
-            self.node.get_logger().info(
+            self.node.get_logger().debug(
                 f'Rectangle detected: {w} x {h}, angle={old_theta_deg:.1f}'
             )
 
@@ -334,7 +331,7 @@ class YoloDetector:
             obb.xywhr[0, 3] = h
             obb.xywhr[0, 4] = theta_rad
 
-            self.node.get_logger().info(
+            self.node.get_logger().debug(
                 f'Rectangle adjusted: {w} x {h}, angle={
                     math.degrees(theta_rad):.1f}'
             )
@@ -349,7 +346,7 @@ class YoloDetector:
                 theta_rad = theta_refined
                 obb.xywhr[0, 4] = theta_refined  # keep OBB angle in sync
 
-                self.node.get_logger().info(
+                self.node.get_logger().debug(
                     f'{class_name}: refine angle {theta_before:.1f} -> '
                     f'{math.degrees(theta_rad):.1f} deg (squarish box)'
                 )
@@ -380,7 +377,7 @@ class YoloDetector:
         if results is None or len(results) == 0:
             self.pub_overlay.publish(
                 self.bridge.cv2_to_imgmsg(overlay, 'bgr8'))
-            self.node.get_logger().info('No detections')
+            self.node.get_logger().debug('No detections')
             return
 
         obb_list = results[0].obb
@@ -396,7 +393,7 @@ class YoloDetector:
         # reset detected objects and targets every frame update
         detection = []
         for i, obb in enumerate(obb_list):
-            self.node.get_logger().info(f'Processing OBB {i}')
+            self.node.get_logger().debug(f'Processing OBB {i}')
             conf = float(obb.conf[0])
 
             if conf < 0.7:
@@ -412,7 +409,7 @@ class YoloDetector:
             obj_depth_m, obj_height_m = self.get_depth(
                 self.depth_frame, xc, yc, w, h)
 
-            self.node.get_logger().info(
+            self.node.get_logger().debug(
                 f'Bounding Box {i}: center= ({xc:.0f},{yc:.0f}), '
                 f'w={w:.0f}, h={h:.0f}, angle={theta_deg:.1f}deg\n'
                 f'Object depth: {obj_depth_m:.3f} m, height: {
@@ -494,8 +491,7 @@ class YoloDetector:
 
             self.minimize_angle(item)
 
-            if self.debug:
-                self.log_item('FRAME DET', item)
+            self.log_item('FRAME DET', item)
 
             detection.append(item)
 
@@ -594,11 +590,11 @@ class YoloDetector:
 
         for scan_frame in self.buffer:
             scan_items.extend(scan_frame)
-        if self.debug:
-            self.node.get_logger().info(
-                f'update_objects: total frames={len(self.buffer)}, '
-                f'total items={len(scan_items)}'
-            )
+
+        self.node.get_logger().debug(
+            f'update_objects: total frames={len(self.buffer)}, '
+            f'total items={len(scan_items)}'
+        )
 
         if not scan_items:
             return False
@@ -607,15 +603,14 @@ class YoloDetector:
             scan_items, pos_thresh=0.03, size_thresh=0.02, sort_by_depth=True
         )
 
-        if self.debug:
-            self.node.get_logger().info(
-                f'group_scan_items -> {len(scan_groups)} groups'
+        self.node.get_logger().debug(
+            f'group_scan_items -> {len(scan_groups)} groups'
+        )
+        for gi, g in enumerate(scan_groups):
+            self.node.get_logger().debug(
+                f'  Group {gi}: class={g[0]["yolo_id"]}, '
+                f'type={g[0]["type"]}, members={len(g)}'
             )
-            for gi, g in enumerate(scan_groups):
-                self.node.get_logger().info(
-                    f'  Group {gi}: class={g[0]["yolo_id"]}, '
-                    f'type={g[0]["type"]}, members={len(g)}'
-                )
         # Now compute final median representatives
         for group in scan_groups:
             final_est = self.average_group(group)
@@ -634,11 +629,10 @@ class YoloDetector:
         # Match objects to targets
         self.match_targets()
 
-        if self.debug:
-            self.node.get_logger().info('Final detections after grouping & \
-                                        typing:')
-            for i, obj in enumerate(self.final_detections):
-                self.log_item(f'FINAL[{i}]', obj)
+        self.node.get_logger().debug('Final detections after grouping & \
+                                    typing:')
+        for i, obj in enumerate(self.final_detections):
+            self.log_item(f'FINAL[{i}]', obj)
 
         self.node.detections = self.final_detections
         self.node.mpi.scene.refresh_scene()
@@ -754,11 +748,10 @@ class YoloDetector:
         # Update obb
         med['obb'] = obb_med
 
-        if self.debug:
-            self.node.get_logger().info('Final detections after grouping & \
-                                        typing:')
-            for i, obj in enumerate(self.final_detections):
-                self.log_item(f'FINAL[{i}]', obj)
+        self.node.get_logger().debug('Final detections after grouping & \
+                                    typing:')
+        for i, obj in enumerate(self.final_detections):
+            self.log_item(f'FINAL[{i}]', obj)
 
         # act_id remains None (assigned later)
         return med
@@ -999,7 +992,7 @@ class YoloDetector:
         q = [ori.x, ori.y, ori.z, ori.w]
         _, _, angle_deg = Rot.from_quat(q).as_euler('xyz', degrees=True)
 
-        self.node.get_logger().info(
+        self.node.get_logger().debug(
             f'{prefix} yolo_id={item["yolo_id"]}, '
             f'type={item["type"]}, act_id={item["act_id"]}, '
             f'pos=({pos.x:.3f}, {pos.y:.3f}, {pos.z:.3f}) '

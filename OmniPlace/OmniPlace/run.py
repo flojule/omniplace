@@ -89,8 +89,7 @@ class GraspObject(Node):
         )
         self.get_logger().info(f'Using scene file: {self.scene_path}')
 
-        self.get_scene = self.create_client
-        (GetPlanningScene, 'get_planning_scene')
+        self.get_scene = self.create_client(GetPlanningScene, 'get_planning_scene')
         while not self.get_scene.wait_for_service(timeout_sec=1.0):
             self.get_logger().info('Waiting for planning scene service...')
 
@@ -130,7 +129,7 @@ class GraspObject(Node):
         self.get_logger().info('Re-scanning scene...')
 
         # return to home so the camera has full visibility
-        await self.mpi.plan_path_named_pose(None, self.home_path, 'home',
+        await self.mpi.plan_path_named_pose(None, self.home_path, 'home1',
                                             execute=True)
 
         # run YOLO scan exactly as before
@@ -196,14 +195,14 @@ class GraspObject(Node):
     async def pick_cb(self, request, response):
         """Service callback to run pick-and-place for all detected location."""
         # move robot to home
-        await self.mpi.plan_path_named_pose(None, self.home_path, 'home',
+        await self.mpi.plan_path_named_pose(None, self.home_path, 'home1',
                                             execute=True)
         self.mpi.scene.refresh_scene()
         # calibrate robot
         self.init_calibration_cb(Trigger.Request(), Trigger.Response())
         # move to scan position
         self.get_logger().info('moving to scan position')
-        await self.mpi.plan_path_named_pose(None, self.home_path, 'home',
+        await self.mpi.plan_path_named_pose(None, self.home_path, 'home1',
                                             execute=True)
         await self.scan_and_update()
         self.get_logger().info('Opening gripper')
@@ -236,7 +235,7 @@ class GraspObject(Node):
             # Refresh scene after each attempt (success OR failure)
             await self.scan_and_update()
 
-        await self.mpi.plan_path_named_pose(None, self.home_path, 'home',
+        await self.mpi.plan_path_named_pose(None, self.home_path, 'home1',
                                             execute=True)
         response.success = success_count > 0
         response.message = f'Completed {success_count} pick-and-place cycles'
@@ -366,7 +365,7 @@ class GraspObject(Node):
 
             self.get_logger().info('moving to home pose')
             await self.mpi.plan_path_named_pose(
-                None, self.home_path, 'home', execute=True, speed=0.3
+                None, self.home_path, 'home1', execute=True, speed=0.3
             )
 
             return True
@@ -375,7 +374,7 @@ class GraspObject(Node):
                 f"Exception in pick_and_place_one for '{name}': {e}"
             )
             await self.mpi.plan_path_named_pose(
-                None, self.home_path, 'home', execute=True, speed=0.3
+                None, self.home_path, 'home1', execute=True, speed=0.3
             )
             self.get_logger().info(f'[{name}] Opening gripper to release')
             await self.open_gripper()
@@ -402,7 +401,8 @@ class GraspObject(Node):
             current_state.position[current_state.name.index(j)]
             for j in joint_names
         ]
-        return current_positions[0] > 0.001
+        self.get_logger().info(f"{current_positions[0]}")
+        return current_positions[0] > 0.01
 
 
 def main(args=None):
