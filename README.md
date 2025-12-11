@@ -8,6 +8,7 @@ Here is a video of the robot in the real world performing the task:
 https://github.com/user-attachments/assets/72e551f8-d38d-4145-9d71-8c83cbf5930c
 
 
+[Screencast from 2025-12-11 16-18-55.webm](https://github.com/user-attachments/assets/89b4f510-6c9b-4660-878d-9544b9f20743)
 
 
 
