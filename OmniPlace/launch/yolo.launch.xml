@@ -1,18 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <launch>
     <!-- Arguments -->
-    <!-- <arg name="rviz_config" default="$(find-pkg-share OmniPlace)/config/yolo.rviz" description="RViz config file"/> -->
     <arg name="weights_file" default="$(find-pkg-share OmniPlace)/config/model_flo.pt" description="Model weights file"/>
     <arg name="cam_channel" default="0" description="Camera channel"/>
     <arg name="demo" default="true" description="If true, start the full Franka demo; if false, only start RViz and pick node" />
 
-    <!-- launch rviz -->
-    <!-- <node pkg="rviz2" exec="rviz2" args="-d $(var rviz_config)" /> -->
-    <!--
-    <include file="$(find-pkg-share OmniPlace)/launch/pickplace.launch.xml">
-    </include>
--->
-    
     <!--start real sense camera node-->
     <include file="$(find-pkg-share realsense2_camera)/launch/rs_launch.py">
         <arg name="accelerate_gpu_with_glsl" value="true"/>

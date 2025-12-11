@@ -1,19 +1,38 @@
-sim:
+# ME450 Embedded Systems - Final project
+Authors: Aravind, Saif, Rob, Florian
 
-ros2 launch OmniPlace robot.launch.xml
-ros2 launch OmniPlace yolo.launch.xml 
-rqt
-    /pick
+## Quickstart
+
+Here is a video of the robot in the real world performing the task:
+
+    https://github.com/user-attachments/assets/ced21cce-3312-4ef0-96e2-b590ad0f05ca
 
 
-real:
+## Simulation:
 
-ssh
-franka
-robotics!
-ros2 launch franka_fer_moveit_config real.launch.py use_rviz:=false robot_ip:=panda0.robot
+1. To launch the simulation, run the following commands:
 
-ros2 launch OmniPlace robot.launch.xml sim:=False
-ros2 launch OmniPlace yolo.launch.xml 
-rqt
-    /pick
+    `ros2 launch OmniPlace robot.launch.xml`
+    `ros2 launch OmniPlace yolo.launch.xml`
+    `rqt`
+
+2. To start picking up objects, run the service call:
+
+    `/pick`
+
+
+## Real world:
+
+1. SSH onto the robot station and run the command:
+
+    `ros2 launch franka_fer_moveit_config real.launch.py use_rviz:=false robot_ip:=panda0.robot`
+
+2. On your computer, run the commands:
+
+    `ros2 launch OmniPlace robot.launch.xml sim:=False`
+    `ros2 launch OmniPlace yolo.launch.xml`
+    `rqt`
+
+3. To start picking up objects, run the service call:
+
+    `/pick`

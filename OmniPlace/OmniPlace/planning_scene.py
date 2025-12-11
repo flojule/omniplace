@@ -3,15 +3,14 @@
 from geometry_msgs.msg import Pose
 
 from moveit_msgs.msg import (
-    PlanningScene as PS_msg, AttachedCollisionObject, CollisionObject, ObjectColor, AllowedCollisionMatrix)
+    AttachedCollisionObject, CollisionObject,
+    ObjectColor, PlanningScene as PS_msg)
 
 from rclpy.node import Node
 
 from shape_msgs.msg import SolidPrimitive
 
 import yaml
-
-from visualization_msgs.msg import MarkerArray
 
 
 class PlanningScene:
@@ -232,45 +231,7 @@ class PlanningScene:
                 dim_ = box['dimensions']
                 dimensions = [dim_['x'], dim_['y'], dim_['z']]
                 self.add_box(name, pose, dimensions, is_constant=True)
-    '''
-    def objects_callback(self, msg: MarkerArray):
-        """
-        Callback for YOLO detected objects.
 
-        Args:
-        ----
-        msg (MarkerArray): Detected objects as MarkerArray.
-
-        """
-        detected_ids = set()
-        for marker in msg.markers:
-            if marker.ns == 'objects':
-                name = f'object_{marker.id}'
-            elif marker.ns == 'targets':
-                name = f'target_{marker.id}'
-            else:
-                continue  # unknown namespace
-            detected_ids.add(name)
-            if name not in self.objects or name not in self.targets:
-                pose = Pose()
-                pose.position.x = marker.pose.position.x
-                pose.position.y = marker.pose.position.y
-                pose.position.z = marker.pose.position.z
-                pose.orientation = marker.pose.orientation
-                dimensions = [marker.scale.x,
-                                marker.scale.y,
-                                marker.scale.z]
-                self.add_box(name, pose, dimensions)
-
-
-        # remove objects no longer detected
-        existing_ids = set(self.objects.keys())
-        for name in existing_ids - detected_ids:
-            self.remove_box(name)
-        existing_ids = set(self.targets.keys())
-        for name in existing_ids - detected_ids:
-            self.remove_box(name)
-    '''
     def refresh_scene(self):
         """Refresh the planning scene based on detected objects."""
         self.node.get_logger().info('refreshing scene...')
@@ -278,7 +239,7 @@ class PlanningScene:
 
         for name in list(self.attached_objects.keys()):
             self.detach_object(name)
-    
+
         for name in names:
             self.remove_box(name)  # remove all existing objects
 

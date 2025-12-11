@@ -1,13 +1,14 @@
-"""Computes actual pose in camera frame"""
-from geometry_msgs.msg import PoseStamped
+"""Computes actual pose in camera frame."""
 
-import numpy as np
 import math
+
+from geometry_msgs.msg import PoseStamped
 
 from scipy.spatial.transform import Rotation as Rot
 
 
 def actual_pose(x, y, theta_img, depth, height, cx, cy, fx, fy, frame_id):
+    """Compute actual pose in camera frame from 2D detection and depth."""
     x_act = (x - cx) * depth / fx
     y_act = (y - cy) * depth / fy
     z_act = depth - height/2
@@ -15,7 +16,7 @@ def actual_pose(x, y, theta_img, depth, height, cx, cy, fx, fy, frame_id):
     # Convert YOLO image angle to camera yaw
     yaw_cam = theta_img
 
-    qx, qy, qz, qw = Rot.from_euler("xyz", [0, 0, yaw_cam]).as_quat()
+    qx, qy, qz, qw = Rot.from_euler('xyz', [0, 0, yaw_cam]).as_quat()
 
     aPose = PoseStamped()
     aPose.header.frame_id = frame_id
@@ -28,14 +29,13 @@ def actual_pose(x, y, theta_img, depth, height, cx, cy, fx, fy, frame_id):
     aPose.pose.orientation.w = qw
     return aPose
 
+
 def get_whr_obb(obb):
-    """
-    Return the width, height, angle between the long side of an OBB
-    and the horizontal axis.
+    """Return the width, height, angle of the long side of an OBB.
 
     obb.xyxyxyxy[0] is expected to be [x1, y1, x2, y2, x3, y3, x4, y4].
     """
-    xy1, xy2, xy3, xy4 = obb.xyxyxyxy[0].tolist()
+    xy1, xy2, _, xy4 = obb.xyxyxyxy[0].tolist()
 
     x1, y1 = xy1
     x2, y2 = xy2
@@ -66,6 +66,6 @@ def get_whr_obb(obb):
 
 
 def wrap_angle(angle_rad: float, wrap_range: float) -> float:
-        """Wrap angle to [-wrap_range/2, wrap_range/2]."""
-        wrapped = (angle_rad + wrap_range / 2) % wrap_range - wrap_range / 2
-        return wrapped
+    """Wrap angle to [-wrap_range/2, wrap_range/2]."""
+    wrapped = (angle_rad + wrap_range / 2) % wrap_range - wrap_range / 2
+    return wrapped

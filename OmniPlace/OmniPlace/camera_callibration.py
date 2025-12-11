@@ -1,18 +1,28 @@
-"""for camera calibration"""
+"""Camera calibration."""
 
 import cv2
-import numpy as np
-import rclpy
-import tf_transformations
+
 from cv_bridge import CvBridge
+
 from geometry_msgs.msg import TransformStamped
+
+import numpy as np
+
+import rclpy
 from rclpy.node import Node
+
 from sensor_msgs.msg import CameraInfo, Image
+
 from tf2_ros import TransformBroadcaster
+
+import tf_transformations
 
 
 class CameraCalibration(Node):
+    """Camera Calibration class."""
+
     def __init__(self):
+        """Initialize CameraCalibration node."""
         super().__init__('camera_calibration_node')
 
         self.declare_parameter('marker_id', -1)
@@ -38,7 +48,8 @@ class CameraCalibration(Node):
         self.counter = 0
         half = self.marker_len / 2.0
         self.obj_pts = np.array(
-            [[-half, half, 0], [half, half, 0], [half, -half, 0], [-half, -half, 0]],
+            [[-half, half, 0], [half, half, 0],
+             [half, -half, 0], [-half, -half, 0]],
             np.float32,
         )
 
@@ -47,11 +58,12 @@ class CameraCalibration(Node):
         self.marker_robot_zdist = 0.0
         self.R_marker_robot = np.array(
             [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
-        ) 
+        )
 
         self.br = TransformBroadcaster(self)
 
     def cb_cam(self, msg: CameraInfo):
+        """Camera info subscriber callback."""
         self.K = np.array(msg.k, dtype=float).reshape(3, 3)
         self.D = np.array(msg.d, dtype=float)
         self.intrinsic_mat = np.reshape(np.array(self.K), (3, 3))
@@ -60,6 +72,7 @@ class CameraCalibration(Node):
         self.destroy_subscription(self.sub_cam)
 
     def cb_img(self, msg: Image):
+        """Image subscriber callback."""
         if self.K is None:
             return
         img = self.bridge.imgmsg_to_cv2(msg, 'bgr8')
@@ -76,11 +89,6 @@ class CameraCalibration(Node):
         self.pub.publish(self.bridge.cv2_to_imgmsg(img, 'bgr8'))
 
         self.counter += 1
-        # if self.counter % 30 == 0:
-        #     self.get_logger().info(
-        #         f"ids={[] if ids is None else ids.flatten().tolist()}"
-        #     )
-
         idx = 0
         pts = corners[idx].reshape(4, 2).astype(np.float32)
         ok, rvec, tvec = cv2.solvePnP(
@@ -92,25 +100,25 @@ class CameraCalibration(Node):
             return
 
         cv2.aruco.drawDetectedMarkers(img, [corners[idx]])
-        cv2.drawFrameAxes(img, self.K, self.D, rvec, tvec, self.marker_len * 0.5)
+        cv2.drawFrameAxes(img, self.K, self.D, rvec, tvec,
+                          self.marker_len * 0.5)
         self.pub.publish(self.bridge.cv2_to_imgmsg(img, 'bgr8'))
-        #self.get_logger().info(f'pose OK. t={tvec.flatten().round(3).tolist()}')
 
         cv2.imshow('Image Display Window', img)
         cv2.waitKey(1)
 
-        # Convert rvec → rotation matrix
+        # Convert rvec -> rotation matrix
         R_cam_aruco, _ = cv2.Rodrigues(rvec)
         t_cam_aruco = tvec.reshape(3, 1)
 
         T_cam_aruco = np.eye(4)
         T_cam_aruco[:3, :3] = R_cam_aruco
-        T_cam_aruco[:3, 3]  = t_cam_aruco.flatten()
+        T_cam_aruco[:3, 3] = t_cam_aruco.flatten()
 
         quat = tf_transformations.quaternion_from_matrix(T_cam_aruco)
 
         time_stamp = self.get_clock().now().to_msg()
-        # TF for aruco → camera
+        # TF for aruco -> camera
         t_aruco_camera = TransformStamped()
         t_aruco_camera.header.stamp = time_stamp
         t_aruco_camera.header.frame_id = 'camera_link'
@@ -127,7 +135,7 @@ class CameraCalibration(Node):
 
         self.br.sendTransform(t_aruco_camera)
 
-        # TF for aruco → robot base
+        # TF for aruco -> robot base
         t_aruco_robot = TransformStamped()
         t_aruco_robot.header.stamp = time_stamp
         t_aruco_robot.header.frame_id = 'aruco'
@@ -140,13 +148,13 @@ class CameraCalibration(Node):
         T_aruco_robot = np.eye(4)
         T_aruco_robot[:3, :3] = self.R_marker_robot
         T_aruco_robot[:3, 3] = np.array([
-        self.marker_robot_xdist,
-        self.marker_robot_ydist,
-        self.marker_robot_zdist
+            self.marker_robot_xdist,
+            self.marker_robot_ydist,
+            self.marker_robot_zdist
         ])
 
         quat2 = tf_transformations.quaternion_from_matrix(T_aruco_robot)
-       
+
         t_aruco_robot.transform.rotation.x = quat2[0]
         t_aruco_robot.transform.rotation.y = quat2[1]
         t_aruco_robot.transform.rotation.z = quat2[2]
@@ -155,13 +163,12 @@ class CameraCalibration(Node):
         self.br.sendTransform(t_aruco_robot)
 
 
-
-
 def main():
+    """Run main function for camera calibration node."""
     rclpy.init()
     rclpy.spin(CameraCalibration())
     rclpy.shutdown()
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()
