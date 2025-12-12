@@ -82,36 +82,37 @@ class MotionPlanner:
         self.plan_client = ActionClient(
             self.node,
             MoveGroup,
-            "/move_action",
+            '/move_action',
             callback_group=MutuallyExclusiveCallbackGroup(),
         )
         self.cart_client = self.node.create_client(
             GetCartesianPath,
-            "/compute_cartesian_path",
+            '/compute_cartesian_path',
             callback_group=MutuallyExclusiveCallbackGroup(),
         )
         self.execute_client = ActionClient(
             self.node,
             ExecuteTrajectory,
-            "/execute_trajectory",
+            '/execute_trajectory',
             callback_group=MutuallyExclusiveCallbackGroup(),
         )
         self.gripper_client = ActionClient(
             self.node,
             Move,
-            "/fer_gripper/move",
+            '/fer_gripper/move',
             callback_group=MutuallyExclusiveCallbackGroup(),
         )
         if not self.plan_client.wait_for_server(timeout_sec=10):
-            raise RuntimeError("move_action action server not ready")
+            raise RuntimeError('move_action action server not ready')
         if not self.cart_client.wait_for_service(timeout_sec=10):
-            raise RuntimeError("compute cartesian path is not available after 10s")
+            raise RuntimeError('compute cartesian path is not available after 10s')
         if not self.execute_client.wait_for_server(timeout_sec=10):
-            raise RuntimeError("execute_trajectory server not available after 10s")
+            raise RuntimeError('execute_trajectory server not available after 10s')
         if not self.gripper_client.wait_for_server(timeout_sec=10):
-            raise RuntimeError("gripper_client server not available after 10s")
+            raise RuntimeError('gripper_client server not available after 10s')
 
-    async def _get_start_state_from_pose(self, start_pose: Pose) -> RobotState | None:
+    async def _get_start_state_from_pose(self, start_pose: Pose
+                                         ) -> RobotState | None:
         """
         Get joint angles from pose.
 
@@ -137,21 +138,21 @@ class MotionPlanner:
         start_pose_stamped = PoseStamped()
         start_pose_stamped.pose = start_pose
         start_pose_stamped.header.stamp = self.node.get_clock().now().to_msg()
-        start_pose_stamped.header.frame_id = "base"
+        start_pose_stamped.header.frame_id = 'base'
 
         # Compute IK
         ik_result = await self.fr_robot_state.compute_ik(
             start_pose_stamped,
-            ik_link_name="fer_hand_tcp",
-            group_name="fer_manipulator",
+            ik_link_name='fer_hand_tcp',
+            group_name='fer_manipulator',
             joint_state=None,
         )
 
         # Fallback if IK fails
         if ik_result is None or ik_result.error_code.val != 1:
             self.node.get_logger().info(
-                f"ik failed to find solution from \
-                    start pose: {start_pose}"
+                f'ik failed to find solution from \
+                    start pose: {start_pose}'
             )
             return None
 
@@ -169,7 +170,7 @@ class MotionPlanner:
         save: bool = True,
         execute: bool = False,
         path_name: Optional[str] = None,
-        group_name: str = "fer_manipulator",
+        group_name: str = 'fer_manipulator',
         speed: float = 0.1,
     ) -> MotionPlanResponse:
         """
@@ -220,7 +221,7 @@ class MotionPlanner:
         motion_plan_request = MotionPlanRequest()
         # construct the workspace
         motion_plan_request.workspace_parameters = WorkspaceParameters(
-            frame_id="base",
+            frame_id='base',
             min_corner=Vector3(x=-1.0, y=-1.0, z=-1.0),
             max_corner=Vector3(x=1.0, y=1.0, z=1.0),
         )
@@ -235,7 +236,7 @@ class MotionPlanner:
             # construct joint states
             start_joint_state = JointState()
             start_joint_state.header.stamp = self.node.get_clock().now().to_msg()
-            start_joint_state.header.frame_id = "base"
+            start_joint_state.header.frame_id = 'base'
             start_joint_state.name = joint_names
             start_joint_state.position = joint_vals
             # construct robot state from joint states
@@ -256,11 +257,11 @@ class MotionPlanner:
                 weight=1.0,
             )
             j_constraints.append(j_constraint)
-        goal_joint_constraints = [Constraints(name="", joint_constraints=j_constraints)]
+        goal_joint_constraints = [Constraints(name='', joint_constraints=j_constraints)]
         motion_plan_request.goal_constraints = goal_joint_constraints
         # set extra fields
-        motion_plan_request.pipeline_id = "ompl"
-        motion_plan_request.planner_id = ""
+        motion_plan_request.pipeline_id = 'ompl'
+        motion_plan_request.planner_id = ''
         motion_plan_request.group_name = group_name
         motion_plan_request.num_planning_attempts = 100
         motion_plan_request.allowed_planning_time = 10.0
@@ -287,8 +288,8 @@ class MotionPlanner:
 
         if result.result.error_code.val != MoveItErrorCodes.SUCCESS:
             self.node.get_logger().error(
-                f"[plan_path_joint] Planning failed with error code: "
-                f"{result.result.error_code.val}"
+                f'[plan_path_joint] Planning failed with error code: '
+                f'{result.result.error_code.val}'
             )
         # save the path
         if save and path_name is not None:
@@ -303,7 +304,7 @@ class MotionPlanner:
         save: bool = True,
         execute: bool = False,
         path_name: Optional[str] = None,
-        group_name: str = "fer_manipulator",
+        group_name: str = 'fer_manipulator',
         speed: float = 0.1,
     ) -> MotionPlanResponse | None:
         """
@@ -347,7 +348,7 @@ class MotionPlanner:
         motion_plan_request = MotionPlanRequest()
         # construct the workspace
         motion_plan_request.workspace_parameters = WorkspaceParameters(
-            frame_id="base",
+            frame_id='base',
             min_corner=Vector3(x=-1.0, y=-1.0, z=-1.0),
             max_corner=Vector3(x=1.0, y=1.0, z=1.0),
         )
@@ -366,12 +367,12 @@ class MotionPlanner:
             and goal_pose.orientation.w == 1.0
         )
         constraint = Constraints()
-        constraint.name = ""
+        constraint.name = ''
         # set goal pose
         if not pos_supplied:
             pos_c = PositionConstraint()
-            pos_c.header.frame_id = "base"
-            pos_c.link_name = "fer_hand_tcp"
+            pos_c.header.frame_id = 'base'
+            pos_c.link_name = 'fer_hand_tcp'
             pos_c.target_point_offset = Vector3(x=0.0, y=0.0, z=0.0)
             sphere = SolidPrimitive()
             sphere.type = SolidPrimitive.SPHERE
@@ -384,9 +385,9 @@ class MotionPlanner:
 
         if not orientation_supplied:
             o_c = OrientationConstraint()
-            o_c.header.frame_id = "base"
+            o_c.header.frame_id = 'base'
             o_c.header.stamp = self.node.get_clock().now().to_msg()
-            o_c.link_name = "fer_hand_tcp"
+            o_c.link_name = 'fer_hand_tcp'
             o_c.orientation = goal_pose.orientation
             o_c.absolute_x_axis_tolerance = 0.01
             o_c.absolute_y_axis_tolerance = 0.01
@@ -404,8 +405,8 @@ class MotionPlanner:
         # if start pose is not passed, moveit will populate it automatically
 
         # set optional planning parameters
-        motion_plan_request.pipeline_id = "ompl"
-        motion_plan_request.planner_id = ""
+        motion_plan_request.pipeline_id = 'ompl'
+        motion_plan_request.planner_id = ''
         motion_plan_request.group_name = group_name
         motion_plan_request.num_planning_attempts = 100
         motion_plan_request.allowed_planning_time = 10.0
@@ -432,8 +433,8 @@ class MotionPlanner:
 
         if result.result.error_code.val != MoveItErrorCodes.SUCCESS:
             self.node.get_logger().error(
-                f"[plan_path_pose] Planning failed with error code: "
-                f"{result.result.error_code.val}"
+                f'[plan_path_pose] Planning failed with error code: '
+                f'{result.result.error_code.val}'
             )
         # save the path
         if save and path_name is not None:
@@ -448,7 +449,7 @@ class MotionPlanner:
         save: bool = True,
         execute: bool = False,
         path_name: Optional[str] = None,
-        group_name: str = "fer_manipulator",
+        group_name: str = 'fer_manipulator',
         avoid_collision: bool = True,
     ):
         """
@@ -493,8 +494,8 @@ class MotionPlanner:
         # construct request to the service
         waypoints = [start_pose, goal_pose]
         request = GetCartesianPath.Request()
-        request.header.frame_id = "base"
-        request.link_name = "fer_hand_tcp"
+        request.header.frame_id = 'base'
+        request.link_name = 'fer_hand_tcp'
         request.waypoints = waypoints
         request.max_step = 0.1
         request.max_velocity_scaling_factor = 0.1
@@ -556,7 +557,7 @@ class MotionPlanner:
             if a valid plan is found, otherwise `None`.
 
         """
-        with open(configuration_path, "r") as f:
+        with open(configuration_path, 'r') as f:
             params = yaml.safe_load(f)
 
         if configuration_name not in params:
@@ -567,10 +568,10 @@ class MotionPlanner:
 
         # determine if this is a joint based or pose based configuration
         config_entry = params[configuration_name]
-        path_type = config_entry.get("type")
+        path_type = config_entry.get('type')
         # use joint planner if end configuration is joint configuration
-        if path_type == "joint":
-            goal_joint = config_entry["joints"]
+        if path_type == 'joint':
+            goal_joint = config_entry['joints']
             if start_pose is None:
                 start_joint = None
             else:
@@ -580,21 +581,22 @@ class MotionPlanner:
                     return None
                 # plan path with valid starting pose
                 start_joint = dict(
-                    zip(start_state.joint_state.name, start_state.joint_state.position)
+                    zip(start_state.joint_state.name,
+                        start_state.joint_state.position)
                 )
             plan_result = await self.plan_path_joint(
                 goal_joint, start_joint, save, execute, speed=speed
             )
         # use pose planner if end configuration is pose
-        elif path_type == "pose":
+        elif path_type == 'pose':
             goal_pose = Pose()
-            goal_pose.position.x = config_entry["pose"]["position"]["x"]
-            goal_pose.position.y = config_entry["pose"]["position"]["y"]
-            goal_pose.position.z = config_entry["pose"]["position"]["z"]
-            goal_pose.orientation.x = config_entry["pose"]["orientation"]["x"]
-            goal_pose.orientation.y = config_entry["pose"]["orientation"]["y"]
-            goal_pose.orientation.z = config_entry["pose"]["orientation"]["z"]
-            goal_pose.orientation.w = config_entry["pose"]["orientation"]["w"]
+            goal_pose.position.x = config_entry['pose']['position']['x']
+            goal_pose.position.y = config_entry['pose']['position']['y']
+            goal_pose.position.z = config_entry['pose']['position']['z']
+            goal_pose.orientation.x = config_entry['pose']['orientation']['x']
+            goal_pose.orientation.y = config_entry['pose']['orientation']['y']
+            goal_pose.orientation.z = config_entry['pose']['orientation']['z']
+            goal_pose.orientation.w = config_entry['pose']['orientation']['w']
 
             plan_result = await self.plan_path_pose(
                 goal_pose, start_pose, save, execute
@@ -628,8 +630,8 @@ class MotionPlanner:
             return anything.
 
         """
-        file_path = Path(f"{file_name}.pkl")
-        with open(file_path, "wb") as file:
+        file_path = Path(f'{file_name}.pkl')
+        with open(file_path, 'wb') as file:
             pickle.dump(plan_request, file)
 
     def inspect_plan(self, file_name: str) -> None:
@@ -654,18 +656,18 @@ class MotionPlanner:
 
         """
         # load pickle file containing the plan
-        with open(file_name, "rb") as f:
+        with open(file_name, 'rb') as f:
             plan = pickle.load(f)
         # print out the results to a log
         if isinstance(plan, MotionPlanResponse):
-            self.node.get_logger().info(f"Error code: {plan.error_code}")
-            self.node.get_logger().info(f"Start state: {plan.trajectory_start}")
-            self.node.get_logger().info(f"Planned trajectory: {plan.trajectory}")
+            self.node.get_logger().info(f'Error code: {plan.error_code}')
+            self.node.get_logger().info(f'Start state: {plan.trajectory_start}')
+            self.node.get_logger().info(f'Planned trajectory: {plan.trajectory}')
         elif isinstance(plan, GetCartesianPath_Response):
-            self.node.get_logger().info(f"fraction: {plan.fraction}")
-            self.node.get_logger().info(f"start_state: {plan.start_state}")
-            self.node.get_logger().info(f"trajectory: {plan.solution}")
-            self.node.get_logger().info(f"errror code: {plan.error_code}")
+            self.node.get_logger().info(f'fraction: {plan.fraction}')
+            self.node.get_logger().info(f'start_state: {plan.start_state}')
+            self.node.get_logger().info(f'trajectory: {plan.solution}')
+            self.node.get_logger().info(f'errror code: {plan.error_code}')
 
     def save_configuration(
         self, config_file: str, config_name: str, config_data: dict | Pose
@@ -698,102 +700,42 @@ class MotionPlanner:
         config_path = Path(config_file)
         # open the configuration file
         if config_path.exists():
-            with open(config_path, "r") as f:
+            with open(config_path, 'r') as f:
                 all_configs = yaml.safe_load(f) or {}
         else:
             all_configs = {}
         # extract configuration data
         if isinstance(config_data, Pose):
             configuration = {
-                "type": "pose",
-                "pose": {
-                    "position": {
-                        "x": config_data.position.x,
-                        "y": config_data.position.y,
-                        "z": config_data.position.z,
+                'type': 'pose',
+                'pose': {
+                    'position': {
+                        'x': config_data.position.x,
+                        'y': config_data.position.y,
+                        'z': config_data.position.z,
                     },
-                    "orientation": {
-                        "x": config_data.orientation.x,
-                        "y": config_data.orientation.y,
-                        "z": config_data.orientation.z,
-                        "w": config_data.orientation.w,
+                    'orientation': {
+                        'x': config_data.orientation.x,
+                        'y': config_data.orientation.y,
+                        'z': config_data.orientation.z,
+                        'w': config_data.orientation.w,
                     },
                 },
             }
         else:
-            configuration = {"type": "joint", "joints": config_data}
+            configuration = {'type': 'joint', 'joints': config_data}
 
         all_configs[config_name] = configuration
         # write new data to the file
-        with open(config_path, "w") as f:
+        with open(config_path, 'w') as f:
             yaml.safe_dump(all_configs, f)
 
-    async def move_gripper(self, width: float, speed: float = 0.1) -> MoveItErrorCodes:
+    async def move_gripper(self, width: float, speed: float = 0.1
+                           ) -> MoveItErrorCodes:
         goal_msg = Move.Goal()
         goal_msg.width = width
         goal_msg.speed = speed
         result = await self.gripper_client.send_goal_async(goal_msg)
-        return result
-
-    async def set_gripper(self, gripper_state: str) -> MoveItErrorCodes:
-        """
-        Set the state of the robotic gripper to open or closed.
-
-        Parameters
-        ----------
-        gripper_state : str
-            The desired state of the gripper. Expected values are "open" \
-            or "closed".
-
-        Returns
-        -------
-        MoveItErrorCodes
-            An enum indicating the success or failure of the gripper operation.
-
-        """
-        while self.fr_robot_state.current_joint_state is None:
-            pass
-
-        current_state = self.fr_robot_state.current_joint_state
-        joint_names = ["fer_finger_joint1", "fer_finger_joint2"]
-        # get the starting joint position
-        current_positions = [
-            current_state.position[current_state.name.index(j)] for j in joint_names
-        ]
-
-        if gripper_state == "open":
-            goal = 0.03
-        elif gripper_state == "close":
-            goal = 0.01
-        else:
-            self.node.get_logger().warn(f"unknown command {gripper_state}")
-            return MoveItErrorCodes(val=MoveItErrorCodes.FAILURE)
-
-        traj = RobotTrajectory()
-        traj.joint_trajectory.joint_names = joint_names
-
-        # generate gripper trajectory itself
-        duration_sec = 1.0
-        num_points = 10
-        positions = np.linspace(current_positions[0], goal, num_points)
-        vel = 0.02
-        acceleration = 0
-        # generate gripper trajectory based on interpolated finger positions
-        traj_points = []
-        for i in range(num_points):
-            traj_points.append(
-                JointTrajectoryPoint(
-                    # ensure gripper moves symmetrically
-                    positions=[positions[i], positions[i]],
-                    velocities=[vel, vel],
-                    accelerations=[acceleration, acceleration],
-                    time_from_start=Duration(
-                        sec=0, nanosec=int((duration_sec / num_points) * i * 1e9)
-                    ),
-                )
-            )
-        traj.joint_trajectory.points = traj_points
-        result = await self.execute_trajectory(traj)
         return result
 
     async def execute_trajectory(self, traj: RobotTrajectory) -> MoveItErrorCodes:
@@ -825,7 +767,7 @@ class MotionPlanner:
             return
 
         width = feedback_msg.feedback.current_width
-        self.node.get_logger().info(f"width {width}")
+        self.node.get_logger().info(f'width {width}')
 
         now = time.time()
 
@@ -840,7 +782,7 @@ class MotionPlanner:
 
         # stable for >0.4s → stop
         if (now - self._last_time) > 0.4:
-            self.node.get_logger().info("[Gripper] Contact detected — stopping.")
+            self.node.get_logger().info('[Gripper] Contact detected — stopping.')
             self._adaptive_active = False
             if self._active_handle:
                 self._active_handle.cancel_goal_async()
@@ -862,7 +804,7 @@ class MotionPlanner:
         self._last_time = None
 
         self.node.get_logger().info(
-            f"[Gripper] Sending goal (width={width:.3f}, speed={speed:.3f}, adaptive={self._adaptive_active})"
+            f'[Gripper] Sending goal (width={width:.3f}, speed={speed:.3f}, adaptive={self._adaptive_active})'
         )
 
         goal_handle = await self.gripper_client.send_goal_async(
@@ -872,13 +814,13 @@ class MotionPlanner:
 
         # wait for the action to complete or be cancelled
         result = await goal_handle.get_result_async()
-        self.node.get_logger().info(f"[Gripper] Result: {result.status}")
+        self.node.get_logger().info(f'[Gripper] Result: {result.status}')
         self._adaptive_active = False
         self._active_handle = None
         # send final goal only for close actions
         if adaptive_stop and self._last_width is not None:
             goal.width = self._last_width - 0.005
-            self.node.get_logger().info("[Gripper] closing 2nd time")
+            self.node.get_logger().info('[Gripper] closing 2nd time')
             result = await self.gripper_client.send_goal_async(goal)
-            self.node.get_logger().info("[Gripper] closing done")
+            self.node.get_logger().info('[Gripper] closing done')
         return result

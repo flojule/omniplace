@@ -35,15 +35,6 @@ from ultralytics import YOLO
 from visualization_msgs.msg import MarkerArray
 
 
-MESH_PATHS = {
-    'square': 'package://OmniPlace/meshes/square.stl',
-    'rectangle': 'package://OmniPlace/meshes/Rectangle.stl',
-    'circle': 'package://OmniPlace/meshes/Cylinder.stl',
-    'triangle': 'package://OmniPlace/meshes/triangle.stl',
-    'star': 'package://OmniPlace/meshes/Star.stl',
-}
-
-
 class YOLO_STATE(Enum):
     """YOLO detector states."""
 

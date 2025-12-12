@@ -89,7 +89,8 @@ class GraspObject(Node):
         )
         self.get_logger().info(f'Using scene file: {self.scene_path}')
 
-        self.get_scene = self.create_client(GetPlanningScene, 'get_planning_scene')
+        self.get_scene = self.create_client(GetPlanningScene,
+                                            'get_planning_scene')
         while not self.get_scene.wait_for_service(timeout_sec=1.0):
             self.get_logger().info('Waiting for planning scene service...')
 
@@ -401,7 +402,7 @@ class GraspObject(Node):
             current_state.position[current_state.name.index(j)]
             for j in joint_names
         ]
-        self.get_logger().info(f"{current_positions[0]}")
+        self.get_logger().info(f'{current_positions[0]}')
         return current_positions[0] > 0.01
 
 

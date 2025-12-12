@@ -246,7 +246,7 @@ class MotionPlanningInterface:
         return await self.planner.move_gripper(0.075)
 
     async def close_gripper(self, width):
-        """ 
+        """
         Close the gripper.
 
         Returns
@@ -256,12 +256,10 @@ class MotionPlanningInterface:
 
         """
         return await self.planner.move_gripper(width)
-    
-    # In your MotionPlanningInterface class
 
     async def set_gripper_franka(self, width: float = 0.0,
-                                speed: float = 0.05,
-                                adaptive_stop: bool = True):
+                                 speed: float = 0.05,
+                                 adaptive_stop: bool = True):
         """
         Control the Franka gripper with adaptive feedback-based closure.
 
@@ -274,9 +272,5 @@ class MotionPlanningInterface:
         adaptive_stop : bool
             If True, gripper will stop automatically when contact is detected.
         """
-        return await self.planner.set_gripper_franka(width, speed, adaptive_stop)
-    
-
-
-
-
+        return await self.planner.set_gripper_franka(width, speed,
+                                                     adaptive_stop)
