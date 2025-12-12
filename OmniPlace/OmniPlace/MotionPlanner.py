@@ -1,15 +1,13 @@
 """Motion Planner Class."""
-
+from pathlib import Path
 import pickle
 import time
-from pathlib import Path
 from typing import Optional
 
-import numpy as np
-import yaml
-from builtin_interfaces.msg import Duration
 from franka_msgs.action import Move
+
 from geometry_msgs.msg import Pose, PoseStamped, Vector3
+
 from moveit_msgs.action import ExecuteTrajectory, MoveGroup
 from moveit_msgs.msg import (
     BoundingVolume,
@@ -25,15 +23,19 @@ from moveit_msgs.msg import (
     WorkspaceParameters,
 )
 from moveit_msgs.srv import GetCartesianPath, GetCartesianPath_Response
-from rclpy.action import ActionClient
-from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
-from rclpy.node import Node
-from sensor_msgs.msg import JointState
-from shape_msgs.msg import SolidPrimitive
-from trajectory_msgs.msg import JointTrajectoryPoint
 
 from OmniPlace.planning_scene import PlanningScene as frPlanningScene
 from OmniPlace.robot_state import RobotState as frRobotState
+
+from rclpy.action import ActionClient
+from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
+from rclpy.node import Node
+
+from sensor_msgs.msg import JointState
+
+from shape_msgs.msg import SolidPrimitive
+
+import yaml
 
 
 class MotionPlanner:
@@ -204,6 +206,8 @@ class MotionPlanner:
         group_name : str, optional
             The name of the move group or robot arm to use for planning
             (default is 'fer_manipulator').
+        speed : int, optional
+            The speed of the trajectory execution. The default is 0.1
 
         Returns
         -------
@@ -337,6 +341,8 @@ class MotionPlanner:
         group_name : str, optional
             The name of the move group or robot arm to use for planning
             (default is 'fer_manipulator').
+        speed : int, optional
+            The speed of the trajectory execution. The default is 0.1
 
         Returns
         -------
@@ -511,7 +517,8 @@ class MotionPlanner:
         if execute:
             goal_handle = ExecuteTrajectory.Goal()
             goal_handle.trajectory = response.solution
-            goal_handle = await self.execute_client.send_goal_async(goal_handle)
+            goal_handle = await self.execute_client.send_goal_async(
+                goal_handle)
             result = await goal_handle.get_result_async()
             return result.result
         return response
@@ -549,6 +556,8 @@ class MotionPlanner:
         execute : bool, optional
             If `True` (default is `False`), the generated path is executed by
             the robot immediately after a successful plan is found.
+        speed : int, optional
+            The speed of the trajectory execution. The default is 0.1
 
         Returns
         -------
@@ -791,8 +800,29 @@ class MotionPlanner:
         self, width: float = 0.0, speed: float = 0.05, adaptive_stop: bool = True
     ):
         """
-        Adaptive close: if width==0 and adaptive_stop=True, the gripper closes
-        until the measured width stops changing, then auto-stops.
+        Send a goal to the Franka gripper to move to a specified width \
+        at a given speed.
+
+        Parameters
+        ----------
+        width : float, optional
+            The desired target width for the gripper jaws in meters (m).
+            Defaults to 0.0m (fully closed).
+        speed : float, optional
+            The desired movement speed for the gripper jaws in meters per
+            second (m/s). Defaults to 0.05 m/s.
+        adaptive_stop : bool, optional
+            If True, enables adaptive stopping logic, primarily used during \
+            close operations (width <= 0.01m) to potentially issue a second,
+            tighter closing command if an object is detected mid-movement.
+            Defaults to True.
+
+        Returns
+        -------
+        actionlib_msgs.msg.ActionResult
+            The result status and data returned by the gripper action server
+            after the operation completes or is cancelled.
+
         """
         goal = Move.Goal()
         goal.width = width
@@ -804,7 +834,8 @@ class MotionPlanner:
         self._last_time = None
 
         self.node.get_logger().info(
-            f'[Gripper] Sending goal (width={width:.3f}, speed={speed:.3f}, adaptive={self._adaptive_active})'
+            f'[Gripper] Sending goal (width={width:.3f}, speed={speed:.3f}, \
+            adaptive={self._adaptive_active})'
         )
 
         goal_handle = await self.gripper_client.send_goal_async(

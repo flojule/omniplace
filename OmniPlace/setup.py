@@ -37,8 +37,8 @@ setup(
     zip_safe=True,
     maintainer='Aravind Ramaswami',
     maintainer_email='aravindramaswami2030@u.northwestern.edu',
-    description='TODO: Package description',
-    license='TODO: License declaration',
+    description='Franka Robot will pick and place different objects based on shape and size',
+    license='Apache-2.0',
     extras_require={
         'test': [
             'pytest',

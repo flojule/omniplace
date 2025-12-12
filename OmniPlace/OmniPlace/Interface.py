@@ -50,6 +50,8 @@ class MotionPlanningInterface:
         group_name : str, optional
             The name of the MoveIt planning group to use for the calculation.
             The default is 'fer_manipulator'.
+        speed : int, optional
+            The speed of the trajectory execution. The default is 0.1
 
         Returns
         -------
@@ -102,6 +104,8 @@ class MotionPlanningInterface:
         group_name : str, optional
             The name of the move group or robot arm to use for planning
             (default is 'fer_manipulator').
+        speed : int, optional
+            The speed of the trajectory execution. The default is 0.1
 
         Returns
         -------
@@ -198,6 +202,8 @@ class MotionPlanningInterface:
         execute : bool, optional
             If `True` (default is `False`), the generated path is executed by
             the robot immediately after a successful plan is found.
+        speed : int, optional
+            The speed of the trajectory execution. The default is 0.1
 
         Returns
         -------
@@ -271,6 +277,7 @@ class MotionPlanningInterface:
             Closing speed in m/s.
         adaptive_stop : bool
             If True, gripper will stop automatically when contact is detected.
+
         """
         return await self.planner.set_gripper_franka(width, speed,
                                                      adaptive_stop)

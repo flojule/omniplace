@@ -19,6 +19,7 @@ about the topics as they run. Alternatively, you can directly call the service t
 2. clone this workspace into the src folder (this also includes all the neccessary Moveit API codes)
 3. build this workspace
 4. setup, build, and source the franka_ws on your computer (neccessary for simulation, not for running on real robot)
+5. install ultralytics (`pip install -U ultralytics`)
 
 
 ### Simulation:

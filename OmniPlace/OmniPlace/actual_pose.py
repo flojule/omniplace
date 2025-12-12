@@ -31,7 +31,8 @@ def actual_pose(x, y, theta_img, depth, height, cx, cy, fx, fy, frame_id):
 
 
 def get_whr_obb(obb):
-    """Return the width, height, angle of the long side of an OBB.
+    """
+    Return the width, height, angle of the long side of an OBB.
 
     obb.xyxyxyxy[0] is expected to be [x1, y1, x2, y2, x3, y3, x4, y4].
     """

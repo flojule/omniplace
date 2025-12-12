@@ -1,11 +1,8 @@
 """YOLO-based object detector for OmniPlace."""
-
+from copy import deepcopy
+from enum import auto, Enum
 import math
 import time
-from copy import deepcopy
-from enum import Enum, auto
-
-from OmniPlace.actual_pose import actual_pose, get_whr_obb
 
 import cv2
 
@@ -17,6 +14,8 @@ import matplotlib.patches as patches
 import matplotlib.pyplot as plt
 
 import numpy as np
+
+from OmniPlace.actual_pose import actual_pose, get_whr_obb
 
 import rclpy
 from rclpy.duration import Duration
@@ -195,7 +194,8 @@ class YoloDetector:
         return theta_rad
 
     def get_ignore_region_rect(self, img_shape):
-        """Ignore ArUco region.
+        """
+        Ignore ArUco region.
 
         If we have a live ArUco bbox, use that; otherwise fall back
         to the old hard-coded region.
@@ -499,16 +499,31 @@ class YoloDetector:
 
     def get_depth(self, depth_matrix, x, y, w, h):
         """
-        Compute object depth and height above ground.
+        Compute object depth and height above ground using a depth matrix and \
+        a bounding box.
 
-        Args:
-            depth_matrix (np.ndarray): Depth image in mm
-            x, y, w, h (float/int): YOLO bounding box
-            (center x,y, width, height)
+        Parameters
+        ----------
+        depth_matrix : numpy.ndarray
+            A 2D array representing the depth image
+        x : float or int
+            The center X coordinate of the bounding box.
+        y : float or int
+            The center Y coordinate of the bounding box.
+        w : float or int
+            The width of the bounding box.
+        h : float or int
+            The height of the bounding box.
 
-        Returns:
-            obj_depth_m (float): depth of object center in meters
-            obj_height_m (float): object height above table in meters
+        Returns
+        -------
+        obj_depth_m : float
+            The calculated depth of the object's center point, converted to
+            meters (m).
+        obj_height_m : float
+            The calculated height of the object above the reference plane
+            (e.g., table), converted to meters (m).
+
         """
         # Convert to int
         x, y, w, h = map(int, [x, y, w, h])
@@ -631,14 +646,7 @@ class YoloDetector:
         return True
 
     def assign_act_ids(self):
-        """
-        Assign incremental act_id values for each object.
-
-        Example:
-            circles get IDs 0,1,2,...
-            squares get IDs 0,1,...
-        Mutates the objects list.
-        """
+        """Assign incremental act_id values for each object."""
         # Track counters for each shape
         counters = {}  # { 'circle': 0, 'square': 0, ... }
 
@@ -882,11 +890,7 @@ class YoloDetector:
         return gr
 
     def camera_to_robot_pose(self, pose_cam: PoseStamped):
-        """
-        Convert a PoseStamped from camera_link to base.
-
-        Uses the stored calibration transform.
-        """
+        """Convert a PoseStamped from camera_link to base."""
         if self.static_cam_to_robot is None:
             return None
 
@@ -910,8 +914,9 @@ class YoloDetector:
         out.pose.orientation = Quaternion(x=qx, y=qy, z=qz, w=qw)
         return out
 
-    def calibrate_camera_to_robot(self) -> bool:
-        """Calibrate camera to robot transform.
+    def calibrate_camera_to_robot(self):
+        """
+        Calibrate camera to robot transform.
 
         Do calibration ONE TIME:
         - read the latest TF: base <- camera_link
@@ -1096,7 +1101,8 @@ class YoloDetector:
         plt.show()
 
     def get_corners(self, xc, yc, w, h, theta_rad):
-        """Compute 4 corners of an oriented bounding box.
+        """
+        Compute 4 corners of an oriented bounding box.
 
         Returns corners as a (4, 2) array in order.
         """

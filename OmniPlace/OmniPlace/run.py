@@ -7,12 +7,12 @@ from geometry_msgs.msg import Pose, Quaternion
 from moveit_msgs.action import MoveGroup
 from moveit_msgs.srv import GetPlanningScene
 
+import numpy as np
+
 from OmniPlace.Interface import MotionPlanningInterface
 from OmniPlace.planning_scene import PlanningScene
 from OmniPlace.robot_state import RobotState as frRobotState
 from OmniPlace.yolo import YOLO_STATE, YoloDetector
-
-import numpy as np
 
 import rclpy
 from rclpy.action import ActionClient

@@ -43,20 +43,31 @@ class PlanningScene:
             PS_msg,
             'planning_scene', 10)
 
-        # subscribe to yolo detections to add/remove objects
-        # self.get_objects = self.node.create_subscription(
-        #     MarkerArray, 'yolo/markers', self.objects_callback, 10)
-
     def add_box(self, name: str, pose: Pose, dimensions: list[float],
                 is_constant: bool = False):
         """
-        Add a box to the planning scene.
+        Add a box primitive to the MoveIt planning scene as a collision \
+        object.
 
-        Args:
-        ----
-        name (str): Name of the box.
-        pose (Pose): Pose of the box.
-        dimensions (list of float): Dimensions of the box [x, y, z].
+        The box is assigned a color based on its `name` or the `is_constant`
+        flag, and the update is published to the scene topic.
+
+        Parameters
+        ----------
+        name : str
+            The unique identifier (ID) for the collision object.
+        pose : geometry_msgs.msg.Pose
+            The pose (position and orientation) of the box in the 'base' frame.
+        dimensions : list of float
+            The dimensions of the box as a list
+        is_constant : bool, optional
+            If True, the object is treated as a static environmental constant
+            (e.g., a table) and stored separately in the internal state.
+            Defaults to False.
+
+        Returns
+        -------
+        None
 
         """
         ps = PS_msg()
@@ -148,7 +159,7 @@ class PlanningScene:
         """
         ps = PS_msg()
         ps.is_diff = True
-        ps.robot_state.is_diff = True 
+        ps.robot_state.is_diff = True
         box_object = self.objects[name]
         # add to AttachedCollisionObject
         attached_object = AttachedCollisionObject()
