@@ -2,7 +2,7 @@
 
 from setuptools import find_packages, setup
 
-package_name = 'OmniPlace'
+package_name = 'omni_place'
 
 setup(
     name=package_name,
@@ -28,7 +28,6 @@ setup(
             'share/' + package_name + '/launch',
             [
                 'launch/yolo.launch.xml',
-                'launch/pickplace.launch.xml',
                 'launch/robot.launch.xml',
             ],
         ),
@@ -37,7 +36,8 @@ setup(
     zip_safe=True,
     maintainer='Aravind Ramaswami',
     maintainer_email='aravindramaswami2030@u.northwestern.edu',
-    description='Franka Robot will pick and place different objects based on shape and size',
+    description='Franka Robot will pick and place different objects based '
+    'on shape and size',
     license='Apache-2.0',
     extras_require={
         'test': [
@@ -46,8 +46,8 @@ setup(
     },
     entry_points={
         'console_scripts': [
-            'grasp_node = OmniPlace.run:main',
-            'callibration_node = OmniPlace.camera_callibration:main',
+            'grasp_node = omni_place.run:main',
+            'callibration_node = omni_place.camera_callibration:main',
         ],
     },
 )
