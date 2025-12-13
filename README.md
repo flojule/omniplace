@@ -135,3 +135,12 @@ Once no targets remain, the robot returns to the home position and the task conc
 
 In the system architecture, we described how the robot can recover from failed grasps or moving targets. The videos below show examples of this behavoir. 
 
+
+
+[Screencast from 2025-12-13 03-38-00.webm](https://github.com/user-attachments/assets/35551528-a3e2-4ae0-b3f3-4d4b3e03df85)
+
+
+
+
+
+
