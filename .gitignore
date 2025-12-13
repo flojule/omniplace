@@ -13,6 +13,7 @@
 .vscode
 datasets/obb_shapes/
 runs/
+datasets/
 
 # User-specific files (MonoDevelop/Xamarin Studio)
 *.userprefs

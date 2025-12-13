@@ -5,10 +5,6 @@ from typing import List, Tuple
 import cv2
 import numpy as np
 
-# =========================
-# CONFIGURATION
-# =========================
-
 IMG_SIZE = 640
 
 TRAIN_IMAGES = 500
@@ -26,10 +22,6 @@ LBL_VAL_DIR = BASE_DIR / "labels" / "val"
 
 MAX_PLACEMENT_TRIES = 50
 
-
-# =========================
-# UTILS
-# =========================
 
 def ensure_dirs():
     for d in [IMG_TRAIN_DIR, IMG_VAL_DIR, LBL_TRAIN_DIR, LBL_VAL_DIR]:
@@ -138,11 +130,6 @@ def obb_points_to_yolo_line(
         f"{x4:.6f} {y4:.6f}"
     )
 
-
-# =========================
-# BACKGROUND GENERATION
-# =========================
-
 def random_noisy_background() -> np.ndarray:
     """
     Generate a noisy background:
@@ -158,11 +145,6 @@ def random_noisy_background() -> np.ndarray:
     noisy = img.astype(np.float32) + noise
     noisy = np.clip(noisy, 0, 255).astype(np.uint8)
     return noisy
-
-
-# =========================
-# SHAPE DRAWING (ROTATED)
-# =========================
 
 def draw_circle(img, mask) -> Tuple[str, Tuple[int, int, int, int], np.ndarray]:
     """
@@ -299,11 +281,6 @@ def try_place_shape(
             return cls_name, bbox, shape_mask
 
     return None, None, None
-
-
-# =========================
-# IMAGE + LABEL GENERATION
-# =========================
 
 def make_image(idx: int, split: str = "train"):
     # Noisy background
