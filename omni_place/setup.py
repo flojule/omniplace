@@ -1,4 +1,4 @@
-"""Setup script for the OmniPlace package."""
+"""Setup script for the omni_place package."""
 
 from setuptools import find_packages, setup
 

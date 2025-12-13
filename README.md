@@ -1,4 +1,4 @@
-# ME450 Embedded Systems - OmniPlace
+# ME450 Embedded Systems - omni_place
 Authors: Aravind, Saif, Rob, Florian
 
 
@@ -26,8 +26,8 @@ about the topics as they run. Alternatively, you can directly call the service t
 
 1. To launch the simulation, run the following commands:
 
-    `ros2 launch OmniPlace robot.launch.xml`
-    `ros2 launch OmniPlace yolo.launch.xml`
+    `ros2 launch omni_place robot.launch.xml`
+    `ros2 launch omni_place yolo.launch.xml`
     `rqt`
 
 2. To start picking up objects, run the service call:
@@ -46,8 +46,8 @@ about the topics as they run. Alternatively, you can directly call the service t
 
 2. On your computer, run the commands:
 
-    `ros2 launch OmniPlace robot.launch.xml sim:=False`
-    `ros2 launch OmniPlace yolo.launch.xml`
+    `ros2 launch omni_place robot.launch.xml sim:=False`
+    `ros2 launch omni_place yolo.launch.xml`
     `rqt`
 
 3. To start picking up objects, run the service call:

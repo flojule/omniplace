@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <launch>
     <!-- Arguments -->
-    <arg name="weights_file" default="$(find-pkg-share OmniPlace)/config/model_flo.pt" description="Model weights file"/>
+    <arg name="weights_file" default="$(find-pkg-share omni_place)/config/model_flo.pt" description="Model weights file"/>
     <arg name="cam_channel" default="0" description="Camera channel"/>
     <arg name="demo" default="true" description="If true, start the full Franka demo; if false, only start RViz and pick node" />
 
@@ -22,12 +22,12 @@
         <arg name="rgb_fps"    value="30"/>
     </include>
 
-     <node pkg="OmniPlace" exec = "callibration_node" />
+     <node pkg="omni_place" exec = "callibration_node" />
 
-    <node pkg="OmniPlace" exec="grasp_node">
+    <node pkg="omni_place" exec="grasp_node">
         <param name="weights_file" value="$(var weights_file)" />
-        <param name="scene_file" value="$(find-pkg-share OmniPlace)/config/table_scene.yaml"/>
-        <param name="home_file" value="$(find-pkg-share OmniPlace)/config/robot_config.yaml"/>
+        <param name="scene_file" value="$(find-pkg-share omni_place)/config/table_scene.yaml"/>
+        <param name="home_file" value="$(find-pkg-share omni_place)/config/robot_config.yaml"/>
     </node>
 
 </launch>
