@@ -1,0 +1,1 @@
+Citation [1]: https://docs.ros2.org/foxy/api/rclpy/api/init_shutdown.html
