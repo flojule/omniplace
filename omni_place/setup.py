@@ -21,7 +21,6 @@ setup(
                 'config/model_old.pt',
                 'config/robot_config.yaml',
                 'config/table_scene.yaml',
-                'config/dummy_scene.yaml',
             ],
         ),
         (

@@ -9,10 +9,10 @@ from moveit_msgs.srv import GetPlanningScene
 
 import numpy as np
 
-from OmniPlace.Interface import MotionPlanningInterface
-from OmniPlace.planning_scene import PlanningScene
-from OmniPlace.robot_state import RobotState as frRobotState
-from OmniPlace.yolo import YOLO_STATE, YoloDetector
+from omni_place.Interface import MotionPlanningInterface
+from omni_place.planning_scene import PlanningScene
+from omni_place.robot_state import RobotState as frRobotState
+from omni_place.yolo import YOLO_STATE, YoloDetector
 
 import rclpy
 from rclpy.action import ActionClient

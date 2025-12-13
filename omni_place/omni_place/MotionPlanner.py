@@ -24,8 +24,8 @@ from moveit_msgs.msg import (
 )
 from moveit_msgs.srv import GetCartesianPath, GetCartesianPath_Response
 
-from OmniPlace.planning_scene import PlanningScene as frPlanningScene
-from OmniPlace.robot_state import RobotState as frRobotState
+from omni_place.planning_scene import PlanningScene as frPlanningScene
+from omni_place.robot_state import RobotState as frRobotState
 
 from rclpy.action import ActionClient
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup

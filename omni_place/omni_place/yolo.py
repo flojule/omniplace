@@ -1,4 +1,4 @@
-"""YOLO-based object detector for OmniPlace."""
+"""YOLO-based object detector for omni_place."""
 from copy import deepcopy
 from enum import auto, Enum
 import math
@@ -15,7 +15,7 @@ import matplotlib.pyplot as plt
 
 import numpy as np
 
-from OmniPlace.actual_pose import actual_pose, get_whr_obb
+from omni_place.actual_pose import actual_pose, get_whr_obb
 
 import rclpy
 from rclpy.duration import Duration
@@ -43,7 +43,7 @@ class YOLO_STATE(Enum):
 
 
 class YoloDetector:
-    """YOLO-based object detector for OmniPlace."""
+    """YOLO-based object detector for omni_place."""
 
     def __init__(self, node: Node, callback_group=None):
         """Initialize YoloDetector."""
