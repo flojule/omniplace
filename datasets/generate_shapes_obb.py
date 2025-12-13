@@ -29,6 +29,7 @@ def ensure_dirs():
 
 
 def random_color():
+    """generate a random color"""
     return tuple(int(x) for x in np.random.randint(0, 255, size=3))
 
 
@@ -202,11 +203,13 @@ def draw_rotated_rectangle_like(
 
 
 def draw_square(img, mask):
+    """Draw a square in a random orientation."""
     side = random.randint(30, 120)
     return draw_rotated_rectangle_like(img, mask, side, side, 'square')
 
 
 def draw_rectangle(img, mask):
+    """Draw a triangle in a random orientation."""
     w = random.randint(100, 160)
     h = random.randint(30, 100)
     if w == h:
