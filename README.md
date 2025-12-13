@@ -142,6 +142,13 @@ In the system architecture, we described how the robot can recover from failed g
 
 
 
+https://github.com/user-attachments/assets/42081b27-d563-4cf3-99f5-39d5dbd42d13
+
+
+
+
+
+
 
 
 
