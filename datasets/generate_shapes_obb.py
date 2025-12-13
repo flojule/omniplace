@@ -11,14 +11,14 @@ TRAIN_IMAGES = 500
 VAL_IMAGES = 100
 
 # Shape classes
-SHAPES = ["triangle", "rectangle", "square", "circle"]
+SHAPES = ['triangle', 'rectangle', 'square', 'circle']
 CLASS_MAP = {name: i for i, name in enumerate(SHAPES)}
 
-BASE_DIR = Path("datasets/obb_shapes")
-IMG_TRAIN_DIR = BASE_DIR / "images" / "train"
-IMG_VAL_DIR = BASE_DIR / "images" / "val"
-LBL_TRAIN_DIR = BASE_DIR / "labels" / "train"
-LBL_VAL_DIR = BASE_DIR / "labels" / "val"
+BASE_DIR = Path('datasets/obb_shapes')
+IMG_TRAIN_DIR = BASE_DIR / 'images' / 'train'
+IMG_VAL_DIR = BASE_DIR / 'images' / 'val'
+LBL_TRAIN_DIR = BASE_DIR / 'labels' / 'train'
+LBL_VAL_DIR = BASE_DIR / 'labels' / 'val'
 
 MAX_PLACEMENT_TRIES = 50
 
@@ -62,7 +62,7 @@ def iou(box1, box2) -> float:
     return inter_area / union_area
 
 
-def no_overlap(bbox, existing_bboxes, iou_threshold=0.0) -> bool:
+def no_overlap(bbox, existing_bboxes, iou_threshold=0.0):
     """
     Returns True if 'bbox' does not overlap (IoU <= threshold) with any box in existing_bboxes.
     iou_threshold = 0.0 => disallow any intersection.
@@ -73,7 +73,7 @@ def no_overlap(bbox, existing_bboxes, iou_threshold=0.0) -> bool:
     return True
 
 
-def bbox_from_points(points: np.ndarray) -> Tuple[int, int, int, int]:
+def bbox_from_points(points: np.ndarray):
     """
     Axis-aligned bbox from an N x 2 set of points.
     """
@@ -89,6 +89,7 @@ def bbox_from_points(points: np.ndarray) -> Tuple[int, int, int, int]:
 def obb_from_mask_points(mask: np.ndarray):
     """
     Compute 4-point OBB polygon from a binary mask.
+
     Returns:
         box_points: np.ndarray of shape (4, 2), int (x, y)
     """
@@ -104,7 +105,7 @@ def obb_from_mask_points(mask: np.ndarray):
 
 def obb_points_to_yolo_line(
     box_points: np.ndarray, cls_id: int, img_w: int, img_h: int
-) -> str:
+):
     """
     Convert 4x2 box_points to Ultralytics YOLO-OBB label line:
     class x1 y1 x2 y2 x3 y3 x4 y4
@@ -123,14 +124,14 @@ def obb_points_to_yolo_line(
     x4, y4 = norm[3]
 
     return (
-        f"{cls_id} "
-        f"{x1:.6f} {y1:.6f} "
-        f"{x2:.6f} {y2:.6f} "
-        f"{x3:.6f} {y3:.6f} "
-        f"{x4:.6f} {y4:.6f}"
+        f'{cls_id} '
+        f'{x1:.6f} {y1:.6f} '
+        f'{x2:.6f} {y2:.6f} '
+        f'{x3:.6f} {y3:.6f} '
+        f'{x4:.6f} {y4:.6f}'
     )
 
-def random_noisy_background() -> np.ndarray:
+def random_noisy_background():
     """
     Generate a noisy background:
       - random base color (light or mid-tone)
@@ -146,7 +147,7 @@ def random_noisy_background() -> np.ndarray:
     noisy = np.clip(noisy, 0, 255).astype(np.uint8)
     return noisy
 
-def draw_circle(img, mask) -> Tuple[str, Tuple[int, int, int, int], np.ndarray]:
+def draw_circle(img, mask):
     """
     Circle: orientation irrelevant, but we still compute 4-pt OBB from mask.
     """
@@ -161,12 +162,12 @@ def draw_circle(img, mask) -> Tuple[str, Tuple[int, int, int, int], np.ndarray]:
 
     x_min, y_min = cx - r, cy - r
     x_max, y_max = cx + r, cy + r
-    return "circle", (x_min, y_min, x_max, y_max), mask
+    return 'circle', (x_min, y_min, x_max, y_max), mask
 
 
 def draw_rotated_rectangle_like(
     img, mask, w: int, h: int, cls_name: str
-) -> Tuple[str, Tuple[int, int, int, int], np.ndarray]:
+):
     """
     Draw a rotated rectangle or square:
       - w, h are the side lengths before rotation
@@ -200,22 +201,22 @@ def draw_rotated_rectangle_like(
     return cls_name, (x_min, y_min, x_max, y_max), mask
 
 
-def draw_square(img, mask) -> Tuple[str, Tuple[int, int, int, int], np.ndarray]:
+def draw_square(img, mask):
     side = random.randint(30, 120)
-    return draw_rotated_rectangle_like(img, mask, side, side, "square")
+    return draw_rotated_rectangle_like(img, mask, side, side, 'square')
 
 
-def draw_rectangle(img, mask) -> Tuple[str, Tuple[int, int, int, int], np.ndarray]:
+def draw_rectangle(img, mask):
     w = random.randint(100, 160)
     h = random.randint(30, 100)
     if w == h:
         h += 10
-    return draw_rotated_rectangle_like(img, mask, w, h, "rectangle")
+    return draw_rotated_rectangle_like(img, mask, w, h, 'rectangle')
 
 
 def draw_triangle(
     img, mask
-) -> Tuple[str, Tuple[int, int, int, int], np.ndarray]:
+):
     """
     Draw an equilateral triangle in a random orientation.
     """
@@ -248,7 +249,7 @@ def draw_triangle(
     x_max = clip(x_max, 0, IMG_SIZE - 1)
     y_max = clip(y_max, 0, IMG_SIZE - 1)
 
-    return "triangle", (x_min, y_min, x_max, y_max), mask
+    return 'triangle', (x_min, y_min, x_max, y_max), mask
 
 
 def try_place_shape(
@@ -265,13 +266,13 @@ def try_place_shape(
         img_copy = img.copy()
         shape_mask = np.zeros((IMG_SIZE, IMG_SIZE), dtype=np.uint8)
 
-        if shape_type == "circle":
+        if shape_type == 'circle':
             cls_name, bbox, shape_mask = draw_circle(img_copy, shape_mask)
-        elif shape_type == "square":
+        elif shape_type == 'square':
             cls_name, bbox, shape_mask = draw_square(img_copy, shape_mask)
-        elif shape_type == "rectangle":
+        elif shape_type == 'rectangle':
             cls_name, bbox, shape_mask = draw_rectangle(img_copy, shape_mask)
-        elif shape_type == "triangle":
+        elif shape_type == 'triangle':
             cls_name, bbox, shape_mask = draw_triangle(img_copy, shape_mask)
         else:
             continue
@@ -282,7 +283,7 @@ def try_place_shape(
 
     return None, None, None
 
-def make_image(idx: int, split: str = "train"):
+def make_image(idx: int, split: str = 'train'):
     # Noisy background
     img = random_noisy_background()
 
@@ -312,33 +313,33 @@ def make_image(idx: int, split: str = "train"):
     if not label_lines:
         return
 
-    if split == "train":
+    if split == 'train':
         img_dir = IMG_TRAIN_DIR
         lbl_dir = LBL_TRAIN_DIR
     else:
         img_dir = IMG_VAL_DIR
         lbl_dir = LBL_VAL_DIR
 
-    img_path = img_dir / f"{idx:06d}.jpg"
-    lbl_path = lbl_dir / f"{idx:06d}.txt"
+    img_path = img_dir / f'{idx:06d}.jpg'
+    lbl_path = lbl_dir / f'{idx:06d}.txt'
 
     cv2.imwrite(str(img_path), img)
-    with open(lbl_path, "w") as f:
-        f.write("\n".join(label_lines))
+    with open(lbl_path, 'w') as f:
+        f.write('\n'.join(label_lines))
 
 
 def main():
     ensure_dirs()
-    print(f"Generating {TRAIN_IMAGES} training images...")
+    print(f'Generating {TRAIN_IMAGES} training images...')
     for i in range(TRAIN_IMAGES):
-        make_image(i, split="train")
+        make_image(i, split='train')
 
-    print(f"Generating {VAL_IMAGES} validation images...")
+    print(f'Generating {VAL_IMAGES} validation images...')
     for i in range(VAL_IMAGES):
-        make_image(i, split="val")
+        make_image(i, split='val')
 
-    print("Done.")
+    print('Done.')
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()
